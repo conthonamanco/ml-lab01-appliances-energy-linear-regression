@@ -1,0 +1,264 @@
+\section{Mô hình M7: Linear Regression có điều chuẩn (Ridge và Lasso)}
+\label{sec:m7}
+
+Phân tích chi tiết nằm trong notebook \code{m7\_ridge\_lasso.ipynb}.
+Các bảng kết quả được lưu dưới dạng file CSV trong thư mục \code{reports/results}.
+
+% ---------------------------------------------------------------------
+\subsection{Thiết kế}
+
+\paragraph{Lý do chọn mô hình.} EDA cho thấy 15/26 biến có VIF $> 10$, và hệ số OLS đổi dấu giữa các đoạn huấn luyện (mục~\ref{sec:data}).
+Ridge và Lasso vẫn là hồi quy tuyến tính, nhưng thêm một số hạng phạt vào hàm mất mát để hệ số ổn định hơn:
+\[
+  \hat\beta^{\text{Ridge}} = \arg\min_\beta \sum_{i} (y_i - x_i^\top\beta)^2 + \alpha\lVert\beta\rVert_2^2 ,\qquad
+  \hat\beta^{\text{Lasso}} = \arg\min_\beta \frac{1}{2n}\sum_{i} (y_i - x_i^\top\beta)^2 + \alpha\lVert\beta\rVert_1 .
+\]
+Ridge co các hệ số về 0, còn Lasso đưa một số hệ số về đúng 0, tức là tự chọn biến. Khi $\alpha \to 0$, cả hai trở về OLS,
+nên OLS với cùng tập biến được dùng làm mô hình tham chiếu.
+
+\paragraph{Thiết lập.}
+\begin{itemize}
+  \item \textbf{Mục tiêu:} $y = \log(\text{Appliances})$. Dự đoán trên thang Wh là $e^{\hat y}$.
+  \item \textbf{Biến đầu vào (50 biến):} 24 biến môi trường (16 trong nhà, 8 ngoài trời), \code{lights}, 23 biến one-hot theo giờ, \code{is\_weekend}
+        và \code{rv1}. Biến \code{rv1} được giữ làm \emph{biến đối chứng}: nếu cách chọn biến hoạt động đúng thì biến này phải bị loại.
+        Mọi biến được chuẩn hóa bằng \code{StandardScaler}, fit trên tập train.
+  \item \textbf{Dữ liệu:} train gồm 14.801 dòng (11/01--23/04), test gồm 4.934 dòng (23/04--27/05).
+        Chọn $\alpha$ bằng TimeSeriesSplit 5 fold trên tập train; mỗi fold chỉ huấn luyện trên dữ liệu trước đoạn validation.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\subsection{Chọn siêu tham số $\alpha$}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{m7_ridge_cv.png}
+  \caption{Ridge: $R^2$ (log) theo $\alpha$ trên TimeSeriesSplit. Đường nét đứt là $R^2$ trên phần train của mỗi fold.}
+  \label{fig:m7cv}
+\end{figure}
+
+Khi $\alpha$ tăng, $R^2$ trên phần train giảm dần, còn $R^2$ validation \emph{tăng} từ 0,243 (gần OLS) lên cực đại \textbf{0,295 tại $\alpha = 1000$},
+rồi mới giảm (Hình~\ref{fig:m7cv}). Như vậy điều chuẩn giúp mô hình tổng quát hóa sang các đoạn thời gian sau tốt hơn.
+Quy tắc 1-SE chọn $\alpha = 2512$. Với Lasso, $\alpha$ tốt nhất là 0,0067 (CV $R^2 = 0{,}279$). Ở giá trị này Lasso giữ 42/50 biến và loại
+\code{rv1}, \code{T\_out}, \code{T6}, \code{RH\_6}, \code{Tdewpoint}, \code{T2}, \code{T5}, \code{T7}.
+Việc Lasso loại \code{rv1} cho thấy cơ chế chọn biến hoạt động hợp lý.
+Các biến còn lại bị loại vì thông tin của chúng đã có trong biến khác cùng cụm, \emph{không} có nghĩa là chúng không liên quan tới mục tiêu.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{m7_lasso_path.png}
+  \caption{Lasso: đường đi hệ số của các biến môi trường (trái) và số biến được giữ lại theo $\alpha$ (phải).}
+  \label{fig:m7lasso}
+\end{figure}
+
+% ---------------------------------------------------------------------
+\subsection{Kết quả trên tập test}
+
+\begin{table}[H]
+\centering
+\caption{So sánh mô hình (TimeSeriesSplit trên train; đánh giá trên test 23/04--27/05)}
+\label{tab:m7}
+\small
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Mô hình} & \textbf{Số biến $\neq 0$} & \textbf{CV $R^2$ (log)} & \textbf{Test $R^2$ (log)} & \textbf{MAE (Wh)} & \textbf{RMSE (Wh)} \\
+\midrule
+Dự đoán hằng số (trung vị) & -- & -- & -- & 41,7 & 94,7 \\
+OLS & 50 & $0{,}243 \pm 0{,}063$ & 0,253 & 37,9 & 82,1 \\
+\textbf{Ridge ($\alpha = 1000$)} & 50 & $\mathbf{0{,}295 \pm 0{,}022}$ & 0,251 & 38,6 & 82,1 \\
+Ridge 1-SE ($\alpha = 2512$) & 50 & 0,287 & 0,234 & 39,3 & 82,5 \\
+Lasso ($\alpha = 0{,}0067$) & 42 & $0{,}279 \pm 0{,}025$ & 0,246 & 38,7 & 82,3 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{itemize}
+  \item Trên CV, Ridge tốt nhất, và độ dao động giữa các fold giảm gần 3 lần so với OLS.
+        Trên test, ba mô hình \textbf{gần như bằng nhau}. Cả ba giảm MAE khoảng 7--9\% và RMSE khoảng 13\% so với dự đoán hằng số.
+  \item Ưu thế CV của Ridge không chuyển thành ưu thế trên test. Điều này phù hợp với dịch chuyển phân phối ở mục~\ref{sec:split}:
+        giai đoạn test ấm hơn toàn bộ giai đoạn train. Như vậy điều chuẩn \emph{không làm mô hình chính xác hơn trên test, nhưng cũng không làm kém đi}.
+  \item \textbf{Đổi từ log về Wh:} $e^{\hat y}$ ước lượng \emph{trung vị} của Appliances. Nhân thêm hệ số smearing của Duan
+        ($\hat s = \frac{1}{n}\sum e^{\hat\varepsilon_i} \approx 1{,}20$) để ước lượng trung bình làm MAE của Ridge tăng từ 38,6 lên 47,9 Wh, mà RMSE gần như không đổi (82,4 Wh).
+        Vì vậy mô hình dùng $e^{\hat y}$ để dự đoán.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\subsection{Độ ổn định của hệ số}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{m7_coef_stability.png}
+  \caption{Khoảng dao động của hệ số (biến chuẩn hóa) qua 6 lần khớp: 5 đoạn train của TimeSeriesSplit và toàn bộ tập train. Chấm là hệ số khi khớp trên toàn bộ train.}
+  \label{fig:m7stab}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Độ ổn định hệ số của 24 biến môi trường qua 6 lần khớp}
+\label{tab:m7stab}
+\begin{tabular}{lccc}
+\toprule
+& \textbf{OLS} & \textbf{Ridge} & \textbf{Lasso} \\
+\midrule
+Độ lệch chuẩn trung bình của hệ số & 0,088 & \textbf{0,017} & 0,028 \\
+Số biến đổi dấu & 16 & 7 & 1 \\
+$|\beta|$ lớn nhất & 0,70 & \textbf{0,18} & 0,42 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Đây là lý do chính để chọn Ridge (Hình~\ref{fig:m7stab}, Bảng~\ref{tab:m7stab}).
+Hệ số OLS dao động rất mạnh: \code{Tdewpoint} từ 0 đến 0,70, \code{T1} từ $-0{,}58$ đến 0,03, và 16/24 biến đổi dấu.
+Ridge giảm độ dao động khoảng 5 lần. Các biến còn đổi dấu đều có hệ số rất nhỏ, còn các biến có hệ số lớn giữ nguyên dấu ở mọi lần khớp.
+Lasso ít đổi dấu nhất, nhưng dồn hệ số lớn vào một biến đại diện của mỗi cụm, và biến được chọn có thể khác nhau giữa các lần khớp.
+
+% ---------------------------------------------------------------------
+\subsection{Câu hỏi 1: yếu tố nào quan trọng nhất?}
+
+Hệ số được đọc từ Ridge. Vì biến đã chuẩn hóa và mục tiêu ở thang log, hệ số $\beta_j$ có nghĩa như sau:
+khi $x_j$ tăng 1 độ lệch chuẩn và \emph{các biến khác giữ nguyên}, Appliances (trung vị) thay đổi khoảng $(e^{\beta_j}-1)\times 100\%$.
+Để không phụ thuộc vào cách Ridge chia hệ số giữa các biến tương quan, ta đo thêm mức giảm $R^2$ khi bỏ cả một nhóm biến
+rồi chọn lại $\alpha$ (phương pháp drop-group).
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}{0.52\textwidth}
+    \includegraphics[width=\textwidth]{m7_q1_coefficients.png}
+    \caption{Hệ số Ridge (\% thay đổi khi tăng 1 SD)}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.46\textwidth}
+    \includegraphics[width=\textwidth]{m7_q1_drop_group.png}
+    \caption{$R^2$ bị mất khi bỏ từng nhóm}
+  \end{subfigure}
+  \caption{Tầm quan trọng của các biến theo mô hình Ridge.}
+  \label{fig:m7q1}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Mức thay đổi khi bỏ từng nhóm biến (Ridge đầy đủ: CV $R^2 = 0{,}295$, test $R^2 = 0{,}251$, MAE 38,6 Wh)}
+\label{tab:m7drop}
+\small
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Nhóm bị bỏ} & \textbf{Số biến} & \textbf{$\Delta$ CV $R^2$} & \textbf{$\Delta$ test $R^2$} & \textbf{$\Delta$ test MAE (Wh)} \\
+\midrule
+Thời gian (giờ, cuối tuần) & 24 & $-0{,}105$ & $-0{,}101$ & $+2{,}9$ \\
+Nhiệt độ trong nhà & 8 & $-0{,}057$ & $-0{,}010$ & $-1{,}3$ \\
+\code{lights} & 1 & $-0{,}007$ & $-0{,}012$ & $+0{,}8$ \\
+Độ ẩm trong nhà & 8 & $-0{,}003$ & $+0{,}004$ & $-0{,}1$ \\
+Trạm thời tiết & 6 & $+0{,}000$ & $-0{,}009$ & $+0{,}7$ \\
+\code{T6}, \code{RH\_6} & 2 & $+0{,}002$ & $+0{,}001$ & $-0{,}1$ \\
+\code{rv1} & 1 & $0{,}000$ & $0{,}000$ & $0{,}0$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Kết quả:}
+\begin{itemize}
+  \item \textbf{Thời gian trong ngày là yếu tố quan trọng nhất}: bỏ nhóm này làm mất khoảng 0,10 $R^2$ ở cả CV và test.
+  \item Trong các yếu tố môi trường, \textbf{nhiệt độ trong nhà} đóng góp nhiều nhất trên CV.
+        Trên test, mức đóng góp này giảm mạnh, và bỏ nhóm này còn làm MAE giảm, nên giá trị của nó không ổn định khi chuyển sang giai đoạn ấm hơn.
+        \code{lights} đóng góp nhỏ nhưng nhất quán. Các nhóm còn lại gần như không đóng góp khi đã có các nhóm khác.
+  \item Theo hệ số Ridge (cùng dấu ở mọi fold):
+        \begin{itemize}
+          \item Hệ số dương lớn nhất: \code{T3} ($+19{,}5\%$ khi tăng 1 SD $\approx$ 1,5 °C), \code{RH\_3} ($+13{,}7\%$), \code{lights} ($+12{,}8\%$), \code{T8} ($+12{,}7\%$), \code{RH\_1} ($+7{,}8\%$).
+          \item Hệ số âm lớn nhất: \code{T9} ($-9{,}4\%$), \code{RH\_8} ($-7{,}3\%$), \code{RH\_2} ($-7{,}1\%$), \code{RH\_4} ($-5{,}7\%$).
+          \item Mọi biến ngoài trời đều có $|\beta| < 0{,}04$.
+        \end{itemize}
+  \item Hệ số mô tả quan hệ khi các biến khác được giữ nguyên, nên có thể khác dấu với tương quan đơn biến.
+        Ví dụ \code{T9} tương quan dương với mục tiêu khi xét riêng, nhưng có hệ số âm vì tương quan rất mạnh với \code{T3}, \code{T5}, \code{T7}.
+        Đây là quan hệ thống kê trong dữ liệu, không phải quan hệ nhân quả.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\subsection{Câu hỏi 2: cảm biến trong nhà so với thời tiết ngoài trời}
+
+Ta xuất phát từ nền ``thời gian + \code{lights}'' rồi thêm từng nhóm cảm biến. Với mỗi tập biến, $\alpha$ của Ridge được chọn lại.
+
+\begin{table}[H]
+\centering
+\caption{Ridge với các tập biến khác nhau}
+\label{tab:m7q2}
+\small
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Tập biến} & \textbf{CV $R^2$} & \textbf{Test $R^2$} & \textbf{MAE} & \textbf{RMSE} & \textbf{Fold thắng nền} \\
+\midrule
+Thời gian + \code{lights} (nền) & 0,228 & 0,210 & 37,1 & 85,9 & -- \\
++ Trạm thời tiết & 0,227 & 0,219 & 37,6 & 85,1 & 2/5 \\
++ Ngoài trời (trạm + \code{T6}, \code{RH\_6}) & 0,236 & 0,233 & 37,4 & 84,6 & 3/5 \\
++ Trong nhà & \textbf{0,296} & 0,250 & 39,0 & \textbf{81,9} & \textbf{5/5} \\
++ Trong nhà + ngoài trời & 0,295 & \textbf{0,251} & 38,6 & 82,1 & 5/5 \\
+\midrule
+Chỉ ngoài trời (không thời gian) & 0,026 & 0,086 & 43,2 & 86,3 & -- \\
+Chỉ trong nhà (không thời gian) & 0,187 & 0,143 & 41,7 & 83,9 & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{m7_q2_indoor_outdoor.png}
+  \caption{$R^2$ khi thêm từng nhóm cảm biến vào nền ``thời gian + \code{lights}''.}
+  \label{fig:m7q2}
+\end{figure}
+
+\textbf{Kết quả:}
+\begin{itemize}
+  \item \textbf{Thêm thời tiết ngoài trời} cải thiện rất ít, chỉ thắng nền ở 2--3/5 fold.
+  \item \textbf{Thêm cảm biến trong nhà} cải thiện rõ: CV $R^2$ tăng thêm 0,068 và thắng nền ở cả 5/5 fold; test $R^2$ tăng thêm 0,040; RMSE giảm từ 85,9 xuống 81,9 Wh.
+  \item \textbf{Gộp cả hai nhóm} không tốt hơn chỉ dùng trong nhà, vì thông tin ngoài trời đã có sẵn trong các biến trong nhà.
+  \item Khi không có đặc trưng thời gian, dùng riêng biến trong nhà cũng tốt hơn hẳn dùng riêng biến ngoài trời.
+  \item Riêng MAE lại tăng nhẹ khi thêm biến trong nhà (37,1 lên 39,0 Wh). $R^2$ và RMSE chịu ảnh hưởng nhiều của các giá trị lớn, còn MAE chịu ảnh hưởng của số đông các mốc tiêu thụ thấp.
+        Như vậy cảm biến trong nhà giúp mô hình bắt các lúc tiêu thụ cao tốt hơn, nhưng không giảm sai số ở các mốc bình thường.
+\end{itemize}
+\textbf{Kết luận câu hỏi 2:} có. Dữ liệu cảm biến trong nhiều phòng giúp dự đoán tốt hơn so với chỉ dùng thời tiết ngoài trời,
+với mức cải thiện vừa phải ($+0{,}04$ đến $+0{,}07$ $R^2$).
+
+% ---------------------------------------------------------------------
+\subsection{Chẩn đoán phần dư}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{m7_residuals.png}
+  \caption{Phần dư của Ridge trên tập test (thang log).}
+  \label{fig:m7res}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{m7_pred_vs_actual_week.png}
+  \caption{Dự đoán và thực tế trong tuần 09/05--15/05/2016.}
+  \label{fig:m7week}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Phần dư lệch phải} (skewness 1,39). Mô hình dự đoán thấp hơn nhiều ở các đỉnh tiêu thụ: đường dự đoán mượt, còn dữ liệu thực tế có nhiều đỉnh ngắn (Hình~\ref{fig:m7week}).
+  \item \textbf{Trung bình phần dư là $-0{,}07$}: mô hình dự đoán cao hơn thực tế ở 65,9\% số mốc của tập test, thêm một dấu hiệu của dịch chuyển giữa train và test.
+  \item \textbf{Durbin--Watson bằng 0,54}, và ACF của phần dư còn cao, nên phần dư không độc lập.
+        Vì vậy kết luận dựa trên cross-validation và tập test, không dựa vào p-value của OLS.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\subsection{Kết luận cho mô hình M7}
+\begin{itemize}
+  \item \textbf{Mô hình chọn: Ridge với $\alpha = 1000$}. Lý do:
+        \begin{itemize}
+          \item CV tốt nhất và ổn định nhất;
+          \item trên test tương đương OLS ($R^2$ 0,251, MAE 38,6 Wh, RMSE 82,1 Wh);
+          \item hệ số ổn định hơn OLS khoảng 5 lần nên diễn giải được.
+        \end{itemize}
+        Lasso bổ sung thông tin chọn biến nhưng kém hơn một chút về cả độ chính xác và độ ổn định.
+  \item \textbf{Câu hỏi 1:} thời gian trong ngày quan trọng nhất. Trong các yếu tố môi trường, nhiệt độ và độ ẩm trong nhà
+        (\code{T3}, \code{RH\_3}, \code{T8}, \code{T9}, \code{RH\_8}) cùng với \code{lights} có quan hệ mạnh nhất với mục tiêu.
+        Biến thời tiết ngoài trời gần như không đóng góp khi đã có biến trong nhà.
+  \item \textbf{Câu hỏi 2:} cảm biến trong nhà cải thiện dự đoán so với chỉ dùng ngoài trời, nhất quán qua cả 5 fold.
+  \item \textbf{Giới hạn:}
+        \begin{itemize}
+          \item $R^2 \approx 0{,}25$, tức phần lớn biến thiên không được giải thích bởi quan hệ tuyến tính với các biến đầu vào;
+          \item mô hình dự đoán thấp ở các đỉnh tiêu thụ;
+          \item phần dư tự tương quan;
+          \item hiệu năng trên giai đoạn ấm hơn thấp hơn trên cross-validation.
+        \end{itemize}
+\end{itemize}
