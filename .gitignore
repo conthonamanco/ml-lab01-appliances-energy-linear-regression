@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.ipynb_checkpoints/
+
+# Dữ liệu sinh ra (tạo lại bằng notebooks/01_eda.ipynb)
+data/processed/*
+!data/processed/.gitkeep
+
+# Hệ điều hành / IDE
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# Bí mật
+.env
