@@ -1,0 +1,33 @@
+\section{Đề xuất cho phần mô hình}
+
+\paragraph{Quy ước chung} (đã cài sẵn trong \code{src/}):
+\begin{itemize}
+  \item Mục tiêu $\log(\text{Appliances})$; MAE, RMSE luôn tính trên thang Wh. Mốc so sánh: dự đoán hằng số bằng trung vị train (MAE 41,7 Wh; RMSE 94,7 Wh).
+  \item Chia theo thời gian 75\%/25\% bằng \code{time\_split}; cross-validation bằng \code{time\_cv} (TimeSeriesSplit).
+  \item Giờ mã hóa one-hot (\code{h\_1}--\code{h\_23}) kèm \code{is\_weekend}; bỏ \code{rv2}; giữ ngoại lai.
+  \item Chuẩn hóa biến trong \code{Pipeline} trước khi so sánh hệ số; báo cáo VIF khi diễn giải.
+\end{itemize}
+
+\paragraph{Các mô hình gợi ý} (mỗi người chọn ít nhất một):
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{l X l X}
+\toprule
+\textbf{\#} & \textbf{Biến đầu vào} & \textbf{Mục tiêu} & \textbf{Lý do (từ EDA)} \\
+\midrule
+M1 & Ngoài trời (thời tiết + \code{T6}, \code{RH\_6}) & $\log y$ & Mốc ``chỉ ngoài trời'' cho câu hỏi 2 \\
+M2 & Trong nhà (16 biến) & $\log y$ & So sánh với M1 \\
+M3 & Trong nhà + ngoài trời & $\log y$ & Giá trị cộng thêm của cảm biến trong nhà \\
+M4 & M3 + one-hot giờ + \code{is\_weekend} + \code{lights} & $\log y$ & Giờ là yếu tố mạnh nhất \\
+M5 & Như M4 & $y$ (Wh) & Tác dụng của biến đổi $\log$ \\
+M6 & Tập biến rút gọn theo VIF & $\log y$ & Hệ số ổn định, diễn giải được \\
+M7 & Tất cả biến, Ridge/Lasso & $\log y$ & Xử lý đa cộng tuyến \\
+M8 & M4 + tương tác giờ $\times$ cuối tuần hoặc bậc 2 & $\log y$ & Kiểm tra quan hệ phi tuyến \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Lưu ý khi diễn giải kết quả.} $R^2$ kỳ vọng ở mức thấp (baseline tốt nhất khoảng 0,26); phần dư tự tương quan
+(Durbin--Watson 0,54) nên p-value của OLS lạc quan; tập test ấm hơn tập train nên kết quả test có thể khác cross-validation.

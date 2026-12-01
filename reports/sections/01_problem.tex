@@ -1,19 +1,14 @@
-\section{Mô tả bài toán và động lực}
+\section{Bài toán}
 
-\subsection{Động lực}
-\todo{Viết lý do chọn bài toán: vì sao dự đoán điện năng thiết bị gia dụng là thú vị/hữu ích.}
+Dự đoán \code{Appliances} -- điện năng tiêu thụ của các thiết bị trong một hộ gia đình trong mỗi khoảng 10 phút (Wh) --
+bằng \textbf{Linear Regression}, từ nhiệt độ và độ ẩm trong 8 phòng, cảm biến ngoài nhà, dữ liệu trạm thời tiết,
+điện năng của đèn (\code{lights}) và các đặc trưng thời gian.
 
-\subsection{Mục tiêu}
-Xây dựng các mô hình \textbf{Linear Regression} để dự đoán \code{Appliances} -- điện năng tiêu thụ của
-các thiết bị trong một hộ gia đình trong mỗi khoảng 10 phút (đơn vị Wh) -- từ:
-\begin{itemize}
-  \item nhiệt độ và độ ẩm đo trong 8 phòng của ngôi nhà;
-  \item cảm biến đặt bên ngoài nhà và dữ liệu thời tiết từ trạm khí tượng (nhiệt độ, áp suất, độ ẩm, tốc độ gió, tầm nhìn, điểm sương);
-  \item các đặc trưng thời gian (giờ trong ngày, cuối tuần) và điện năng của đèn (\code{lights}).
-\end{itemize}
-
-\subsection{Câu hỏi nghiên cứu}
+Hai câu hỏi cần trả lời:
 \begin{enumerate}
   \item Những yếu tố môi trường nào có quan hệ mạnh nhất với điện năng tiêu thụ?
   \item Dữ liệu cảm biến trong nhiều phòng có giúp dự đoán tốt hơn so với chỉ dùng thời tiết bên ngoài không?
 \end{enumerate}
+
+Báo cáo này tổng hợp kết quả EDA trong \code{notebooks/01\_eda.ipynb} và các quyết định rút ra cho phần mô hình.
+Mọi nhận xét chỉ dựa trên số liệu và biểu đồ từ dữ liệu.
