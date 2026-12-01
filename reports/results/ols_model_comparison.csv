@@ -1,0 +1,6 @@
+model,số biến,CV R² (log),CV std,R2 (log),R2 (Wh),MAE (Wh),RMSE (Wh),fold thắng OLS-1
+Baseline: trung vị train,,,,,-0.152,41.664,94.741,
+OLS-1: toàn bộ biến,49.0,0.243,0.063,0.253,0.135,37.895,82.12,
+OLS-2: chọn biến theo VIF,43.0,0.21,0.091,0.225,0.152,40.269,81.316,2/5
+OLS-3: toàn bộ biến + biến động trong nhà,113.0,0.367,0.059,0.354,0.211,35.778,78.418,5/5
+OLS-4: chọn biến theo VIF + biến động trong nhà,101.0,0.381,0.06,0.353,0.219,36.277,78.006,5/5

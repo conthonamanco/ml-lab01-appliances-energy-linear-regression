@@ -280,7 +280,7 @@ cao nhất là \code{T\_out} (146,8), \code{Tdewpoint} (86,1) và \code{RH\_out}
 Hậu quả của đa cộng tuyến được thấy rõ khi khớp OLS với tất cả biến môi trường: \textbf{10/26 hệ số ngược dấu} với tương quan đơn biến
 (ví dụ \code{T\_out} có hệ số chuẩn hóa $-0{,}35$ trong khi tương quan đơn biến là $+0{,}16$). Hệ số của \code{T\_out}, \code{T2}, \code{T6}, \code{T1}
 còn dao động mạnh, thậm chí đổi dấu, khi đổi khoảng huấn luyện (Hình~\ref{fig:coefstab}), trong khi hệ số của \code{lights} và \code{rv1} ổn định.
-Vì vậy \textbf{không thể diễn giải trực tiếp hệ số} của mô hình dùng tất cả biến; muốn diễn giải cần dùng tập biến rút gọn, biến trung bình theo nhóm, hoặc Ridge.
+Vì vậy \textbf{không thể diễn giải trực tiếp hệ số} của mô hình dùng tất cả biến; muốn diễn giải cần dùng tập biến rút gọn hoặc biến trung bình theo nhóm.
 
 \begin{figure}[H]
   \centering
@@ -383,7 +383,7 @@ Phần dư trung bình theo giờ vẫn khác 0 dù đã có one-hot giờ (Hìn
   \item Không loại ngoại lai của biến mục tiêu vì chúng có cấu trúc theo giờ.
   \item Giờ trong ngày là yếu tố mạnh nhất và có quan hệ phi tuyến, nên mã hóa bằng one-hot hoặc $\sin/\cos$, kèm \code{is\_weekend}.
   \item Tương quan đơn biến với các yếu tố môi trường đều yếu ($|\rho| \le 0{,}31$): nhiệt độ tương quan dương, độ ẩm tương quan âm.
-  \item Đa cộng tuyến nặng, nên dùng tập biến rút gọn theo VIF, biến trung bình nhóm hoặc Ridge/Lasso khi cần diễn giải hệ số.
+  \item Đa cộng tuyến nặng, nên dùng tập biến rút gọn theo VIF hoặc biến trung bình nhóm khi cần diễn giải hệ số.
   \item Dữ liệu tự tương quan và có dịch chuyển theo thời gian, nên chia train/test theo thời gian và dùng TimeSeriesSplit.
   \item Cảm biến trong nhà dự đoán tốt hơn thời tiết ngoài trời; các đặc trưng thời gian đóng góp nhiều nhất.
 \end{enumerate}

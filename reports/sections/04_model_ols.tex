@@ -1,0 +1,351 @@
+\section{Mô hình: Linear Regression (OLS) với chọn biến theo VIF và biến động cảm biến}
+\label{sec:ols}
+
+Phân tích chi tiết nằm trong notebook \code{notebooks/models/ols\_model.ipynb}.
+Các bảng kết quả được lưu dưới dạng file CSV trong thư mục \code{reports/results} (tiền tố \code{ols\_}).
+
+% ---------------------------------------------------------------------
+\subsection{Thiết kế}
+
+\paragraph{Mô hình.} Đề bài yêu cầu dùng Linear Regression truyền thống, nên mọi mô hình trong phần này đều được ước lượng bằng
+bình phương tối thiểu (OLS), không có số hạng phạt:
+\[
+  \log(\text{Appliances}_t) = \beta_0 + \sum_{j=1}^{p}\beta_j x_{tj} + \varepsilon_t ,\qquad
+  \hat\beta = \arg\min_\beta \sum_t \bigl(y_t - \beta_0 - x_t^\top\beta\bigr)^2 = (X^\top X)^{-1}X^\top y .
+\]
+Các phép biến đổi (log mục tiêu, one-hot giờ, biến động cảm biến) chỉ thay đổi \emph{đầu vào} $X$; cách ước lượng vẫn là OLS.
+
+\paragraph{Thiết lập.}
+\begin{itemize}
+  \item \textbf{Mục tiêu:} $y = \log(\text{Appliances})$. Dự đoán trên thang Wh là $e^{\hat y}$ (ước lượng trung vị).
+  \item \textbf{Biến thời gian (24 biến):} one-hot giờ \code{h\_1}--\code{h\_23} và \code{is\_weekend}.
+  \item \textbf{Dữ liệu:} train gồm 14.801 dòng (11/01--23/04), test gồm 4.934 dòng (23/04--27/05).
+        Đánh giá trên train bằng TimeSeriesSplit 5 fold; mỗi fold chỉ huấn luyện trên dữ liệu trước đoạn validation.
+  \item Mọi biến được chuẩn hóa bằng \code{StandardScaler} (fit trên train) để so sánh được độ lớn hệ số. Việc này không thay đổi dự đoán của OLS.
+\end{itemize}
+
+\paragraph{Xử lý đa cộng tuyến bằng chọn biến theo VIF.} Với mỗi biến liên tục $x_j$,
+$\text{VIF}_j = 1/(1-R_j^2)$, trong đó $R_j^2$ là $R^2$ khi hồi quy $x_j$ theo các biến liên tục còn lại.
+Quy trình chỉ dùng tập train: tính VIF của mọi biến, loại biến có VIF lớn nhất, tính lại, và lặp cho tới khi mọi VIF $< 10$.
+Biến thời gian luôn được giữ lại.
+
+\paragraph{Biến động cảm biến trong nhà.} EDA (mục~\ref{sec:data}) cho thấy dự đoán của các mô hình chỉ dùng giá trị hiện tại của cảm biến
+quá mượt và hụt các đỉnh. Với mỗi biến trong nhà $c$ (8 nhiệt độ, 8 độ ẩm), ta thêm 4 biến chỉ dùng dữ liệu đến thời điểm hiện tại:
+\begin{itemize}
+  \item \code{c\_d1}, \code{c\_d3}, \code{c\_d6}: thay đổi so với 10, 30 và 60 phút trước ($c_t - c_{t-k}$);
+  \item \code{c\_std6}: độ lệch chuẩn của $c$ trong 6 bước (1 giờ) gần nhất.
+\end{itemize}
+Tổng cộng có 64 biến động. Vài dòng đầu chuỗi chưa đủ lịch sử được điền 0.
+
+\paragraph{Bốn mô hình được so sánh.}
+\begin{itemize}
+  \item \textbf{OLS-1:} toàn bộ 24 biến môi trường + \code{lights} + thời gian (49 biến), làm mô hình tham chiếu.
+  \item \textbf{OLS-2:} biến môi trường và \code{lights} sau khi chọn theo VIF + thời gian (43 biến).
+  \item \textbf{OLS-3:} OLS-1 + 64 biến động trong nhà (113 biến), chưa chọn biến.
+  \item \textbf{OLS-4 (mô hình cuối):} chọn theo VIF trên tập (môi trường + \code{lights} + biến động trong nhà), rồi thêm thời gian (101 biến).
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\subsection{Vấn đề của OLS với toàn bộ biến}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{ols_ols1_instability.png}
+  \caption{OLS-1: hệ số (biến chuẩn hóa) qua 6 lần khớp: 5 đoạn train của TimeSeriesSplit và toàn bộ tập train.}
+  \label{fig:olsinst}
+\end{figure}
+
+OLS-1 đạt test $R^2$ (log) 0,253 và MAE 37,9 Wh, tốt hơn dự đoán hằng số (MAE 41,7 Wh). Trên tập train, 13/25 biến có VIF $> 10$
+(\code{T\_out} 246, \code{Tdewpoint} 173, \code{RH\_out} 79). Hệ quả là hệ số dao động rất mạnh khi chỉ thay đổi khoảng dữ liệu train
+(Hình~\ref{fig:olsinst}): \code{T\_out} đi từ $-0{,}53$ lên $+0{,}13$, \code{T1} từ $-0{,}58$ lên $+0{,}04$, \code{T2} từ $+0{,}50$ xuống $-0{,}16$,
+và 16/24 biến môi trường đổi dấu ít nhất một lần. Với mô hình này không thể nói một biến làm tăng hay giảm điện năng.
+
+% ---------------------------------------------------------------------
+\subsection{Chọn biến theo VIF}
+
+Trên tập biến môi trường + \code{lights}, quy trình loại 6 biến theo thứ tự: \code{T\_out} (VIF 246), \code{T6} (24,2), \code{RH\_4} (16,7),
+\code{T2} (15,0), \code{T9} (14,4), \code{RH\_3} (10,3). Đây là các biến gần như trùng thông tin với biến khác trong cùng cụm,
+\emph{không} có nghĩa là chúng không liên quan tới mục tiêu.
+
+Với mô hình cuối, quy trình chạy trên 89 biến liên tục (19 biến có VIF $\ge 10$) và loại 12 biến:
+\code{T\_out}, \code{RH\_1}, \code{T6}, \code{T9}, \code{RH\_4}, \code{RH\_3}, \code{T2\_d3}, \code{T1}, \code{RH\_8\_d3}, \code{T1\_d6}, \code{RH\_7}, \code{T3\_d3}.
+Mô hình cuối giữ 16 biến môi trường, \code{lights}, 60 biến động và 24 biến thời gian; VIF lớn nhất (kể cả biến thời gian) là 9,4 (Hình~\ref{fig:olsvif}).
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{ols_vif_before_after.png}
+  \caption{Phân phối $\log_{10}(\text{VIF})$ trước khi chọn biến (trái) và của mô hình cuối (phải).}
+  \label{fig:olsvif}
+\end{figure}
+
+% ---------------------------------------------------------------------
+\subsection{So sánh các mô hình}
+
+\begin{table}[H]
+\centering
+\caption{So sánh mô hình (TimeSeriesSplit trên train; đánh giá trên test 23/04--27/05)}
+\label{tab:olscomp}
+\small
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccccc}
+\toprule
+\textbf{Mô hình} & \textbf{Số biến} & \textbf{CV $R^2$ (log)} & \textbf{Test $R^2$ (log)} & \textbf{MAE (Wh)} & \textbf{RMSE (Wh)} & \textbf{Fold thắng OLS-1} \\
+\midrule
+Dự đoán hằng số (trung vị) & -- & -- & -- & 41,7 & 94,7 & -- \\
+OLS-1: toàn bộ biến & 49 & $0{,}243 \pm 0{,}063$ & 0,253 & 37,9 & 82,1 & -- \\
+OLS-2: chọn theo VIF & 43 & $0{,}210 \pm 0{,}091$ & 0,225 & 40,3 & 81,3 & 2/5 \\
+OLS-3: toàn bộ + biến động trong nhà & 113 & $0{,}367 \pm 0{,}059$ & 0,354 & 35,8 & 78,4 & 5/5 \\
+\textbf{OLS-4: VIF + biến động trong nhà} & 101 & $\mathbf{0{,}381 \pm 0{,}060}$ & \textbf{0,353} & \textbf{36,3} & \textbf{78,0} & \textbf{5/5} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{ols_model_comparison.png}
+  \caption{$R^2$ (log) theo từng fold của TimeSeriesSplit (trái) và trên tập test (phải).}
+  \label{fig:olscomp}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Độ ổn định hệ số (biến môi trường và biến động) qua 6 lần khớp}
+\label{tab:olsstab}
+\begin{tabular}{lcccc}
+\toprule
+& \textbf{OLS-1} & \textbf{OLS-2} & \textbf{OLS-3} & \textbf{OLS-4} \\
+\midrule
+Độ lệch chuẩn trung bình của hệ số & 0,088 & 0,045 & 0,037 & \textbf{0,018} \\
+Số biến đổi dấu / số biến & 16/24 & 10/18 & 46/88 & 38/76 \\
+$|\beta|$ lớn nhất & 0,70 & 0,54 & 1,27 & \textbf{0,28} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Chọn biến theo VIF (OLS-2)} làm độ dao động của hệ số giảm một nửa, nhưng độ chính xác giảm nhẹ
+        (test $R^2$ 0,253 xuống 0,225, MAE 37,9 lên 40,3 Wh) và chỉ thắng OLS-1 ở 2/5 fold.
+        Chọn biến giúp diễn giải, không giúp dự đoán.
+  \item \textbf{Biến động cảm biến trong nhà} là cải thiện lớn nhất: CV $R^2$ tăng khoảng 0,13 và test $R^2$ tăng khoảng 0,10,
+        thắng OLS-1 ở cả 5/5 fold (Hình~\ref{fig:olscomp}), nên cải thiện không phụ thuộc vào một giai đoạn cụ thể.
+  \item \textbf{OLS-3 và OLS-4} có độ chính xác trên test gần như bằng nhau, nhưng OLS-3 có hệ số lớn bất thường (tới 1,27, các biến cùng thông tin
+        ``triệt tiêu'' nhau). OLS-4 có hệ số nhỏ và ổn định hơn nhiều (Bảng~\ref{tab:olsstab}) và CV cao hơn một chút, nên được chọn làm mô hình cuối.
+        Các biến còn đổi dấu trong OLS-4 chủ yếu có hệ số rất gần 0.
+  \item $R^2$ trên thang Wh của OLS-4 chỉ là 0,22 vì $e^{\hat y}$ là ước lượng trung vị và vẫn hụt các đỉnh lớn (mục~\ref{sec:olsacc}).
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\subsection{Hệ số của mô hình cuối}
+
+Phần dư tự tương quan mạnh (Durbin--Watson 0,68), nên sai số chuẩn thông thường của OLS quá nhỏ.
+Ta dùng sai số chuẩn \textbf{HAC (Newey--West)} với độ trễ tối đa 144 bước (1 ngày).
+Sai số chuẩn HAC lớn hơn sai số chuẩn thông thường trung bình 1,6 lần; số biến có $p < 0{,}05$ giảm từ 59 xuống 42 (tính cả biến thời gian).
+Trên train, $R^2 = 0{,}488$ ($R^2$ hiệu chỉnh 0,484).
+
+Vì biến đã chuẩn hóa và mục tiêu ở thang log, hệ số $\beta_j$ có nghĩa: khi $x_j$ tăng 1 độ lệch chuẩn và \emph{các biến khác giữ nguyên},
+Appliances (trung vị) thay đổi khoảng $(e^{\beta_j}-1)\times 100\%$.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{ols_coefficients.png}
+  \caption{OLS-4: 15 hệ số lớn nhất trong số các biến có $p < 0{,}05$ (HAC), kèm khoảng tin cậy 95\%.}
+  \label{fig:olscoef}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Các hệ số lớn nhất của OLS-4 ($p$ theo HAC)}
+\label{tab:olscoef}
+\small
+\begin{tabular}{llcccc}
+\toprule
+\textbf{Biến} & \textbf{Nhóm} & $\boldsymbol{\beta}$ & \textbf{\% / +1 SD} & $\boldsymbol{p}$ & \textbf{Cùng dấu 6 lần} \\
+\midrule
+\code{T8} & trong nhà (mức) & 0,111 & +11,7 & $<0{,}001$ & có \\
+\code{lights} & lights & 0,098 & +10,3 & $<0{,}001$ & có \\
+\code{T3} & trong nhà (mức) & 0,091 & +9,6 & $<0{,}001$ & không \\
+\code{T3\_std6} & biến động & 0,086 & +9,0 & $<0{,}001$ & có \\
+\code{RH\_3\_std6} & biến động & 0,080 & +8,3 & $<0{,}001$ & có \\
+\code{RH\_3\_d6} & biến động & $-0{,}072$ & $-6{,}9$ & $<0{,}001$ & không \\
+\code{RH\_1\_d1} & biến động & 0,067 & +7,0 & $<0{,}001$ & có \\
+\code{RH\_3\_d1} & biến động & 0,064 & +6,6 & $<0{,}001$ & có \\
+\code{T8\_d6} & biến động & 0,063 & +6,5 & $<0{,}001$ & có \\
+\code{T1\_d3} & biến động & 0,057 & +5,9 & $<0{,}001$ & có \\
+\code{T7\_d6} & biến động & $-0{,}057$ & $-5{,}5$ & 0,008 & có \\
+\code{T3\_d1} & biến động & 0,057 & +5,8 & $<0{,}001$ & có \\
+\code{RH\_out} & ngoài trời (mức) & 0,048 & +4,9 & 0,024 & có \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Trong 77 hệ số không thuộc nhóm thời gian, 27 hệ số có $p < 0{,}05$ theo HAC, và 20 trong số đó giữ nguyên dấu qua cả 6 lần khớp.
+Chỉ những hệ số vừa có ý nghĩa vừa ổn định mới nên được diễn giải; ví dụ \code{T3} có ý nghĩa nhưng đổi dấu giữa các lần khớp.
+
+% ---------------------------------------------------------------------
+\subsection{Câu hỏi 1: yếu tố nào quan trọng nhất?}
+
+Hệ số chỉ cho biết liên hệ của từng biến khi các biến khác giữ nguyên. Để đo tầm quan trọng của cả một nhóm,
+ta bỏ từng nhóm khỏi OLS-4, khớp lại và đo mức thay đổi $R^2$ (CV và test). Làm tương tự cho các biến của từng phòng (mức và biến động).
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{ols_q1_drop.png}
+  \caption{Mức thay đổi $R^2$ khi bỏ từng nhóm biến (trái) và các biến của từng phòng (phải) khỏi OLS-4.}
+  \label{fig:olsq1}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Mức thay đổi khi bỏ từng nhóm biến khỏi OLS-4 (giá trị âm của $\Delta R^2$ nghĩa là nhóm có ích)}
+\label{tab:olsq1}
+\small
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Nhóm bị bỏ} & \textbf{Số biến} & $\boldsymbol{\Delta}$ \textbf{CV $R^2$} & $\boldsymbol{\Delta}$ \textbf{test $R^2$} & $\boldsymbol{\Delta}$ \textbf{MAE (Wh)} \\
+\midrule
+Biến động trong nhà & 60 & $-0{,}148$ & $-0{,}100$ & +2,6 \\
+Thời gian (giờ, cuối tuần) & 24 & $-0{,}031$ & $-0{,}055$ & +1,5 \\
+Nhiệt độ trong nhà (mức) & 6 & $-0{,}027$ & +0,014 & $-1{,}6$ \\
+\code{lights} & 1 & $-0{,}013$ & $-0{,}013$ & +0,6 \\
+Ngoài trời (mức) & 6 & 0,000 & +0,016 & $-0{,}3$ \\
+Độ ẩm trong nhà (mức) & 4 & +0,026 & +0,005 & $-0{,}3$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Biến động cảm biến trong nhà} là nhóm quan trọng nhất (Bảng~\ref{tab:olsq1}), tiếp theo là \textbf{giờ trong ngày} và \code{lights}.
+  \item Mức nhiệt độ trong nhà giúp ở CV nhưng bỏ đi lại làm test tốt hơn: quan hệ của nhóm này thay đổi giữa train và test (test ấm hơn, mục~\ref{sec:split}),
+        nên không đáng tin.
+  \item Mức thời tiết ngoài trời và mức độ ẩm trong nhà gần như không đóng góp khi đã có các biến khác.
+  \item \textbf{Theo phòng} (Hình~\ref{fig:olsq1}, phải): phòng giặt (cảm biến 3) vượt trội, bỏ đi làm test $R^2$ giảm 0,098 (CV giảm 0,118).
+        Tiếp theo là phòng của con (cảm biến 8, test giảm 0,046) và bếp (cảm biến 1, giảm 0,009). Các phòng còn lại gần như không đóng góp.
+  \item \textbf{Chiều của liên hệ} (Bảng~\ref{tab:olscoef}), với các biến khác giữ nguyên:
+        \begin{itemize}
+          \item \code{T8} và \code{lights} cao hơn 1 SD đi kèm tiêu thụ cao hơn khoảng 12\% và 10\%.
+          \item Khi nhiệt độ và độ ẩm phòng giặt dao động mạnh hơn 1 SD trong 1 giờ gần nhất, tiêu thụ cao hơn khoảng 9\% và 8\%.
+          \item Khi độ ẩm bếp vừa tăng trong 10 phút, tiêu thụ cao hơn khoảng 7\%.
+        \end{itemize}
+\end{itemize}
+Đây là liên hệ thống kê trong dữ liệu, không phải quan hệ nhân quả.
+
+% ---------------------------------------------------------------------
+\subsection{Câu hỏi 2: cảm biến trong nhà so với thời tiết ngoài trời}
+
+Mọi mô hình đều là OLS trên cùng nền thời gian + \code{lights}. Với mỗi tập biến, bước chọn biến theo VIF được chạy lại trên các biến liên tục của tập đó.
+
+\begin{table}[H]
+\centering
+\caption{So sánh các tập biến (mọi mô hình đều có thời gian + \code{lights})}
+\label{tab:olsq2}
+\small
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Tập biến} & \textbf{Số biến} & \textbf{CV $R^2$} & \textbf{Test $R^2$} & \textbf{MAE (Wh)} & \textbf{Fold thắng nền} \\
+\midrule
+Nền: thời gian + \code{lights} & 25 & 0,222 & 0,209 & 37,5 & -- \\
++ ngoài trời & 31 & 0,227 & 0,228 & 37,7 & 3/5 \\
++ ngoài trời + biến động ngoài trời & 55 & 0,222 & 0,212 & 38,4 & 3/5 \\
++ trong nhà & 38 & 0,249 & 0,235 & 38,9 & 2/5 \\
++ trong nhà + biến động trong nhà & 96 & \textbf{0,382} & \textbf{0,364} & \textbf{36,1} & \textbf{5/5} \\
++ tất cả & 101 & 0,381 & 0,353 & 36,3 & 5/5 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{ols_q2.png}
+  \caption{$R^2$ (log) trên CV và test của các tập biến ở Bảng~\ref{tab:olsq2}.}
+  \label{fig:olsq2}
+\end{figure}
+
+\begin{itemize}
+  \item Thời tiết ngoài trời chỉ tăng test $R^2$ từ 0,209 lên 0,228 (CV gần như không đổi), MAE không giảm; biến động ngoài trời không giúp gì.
+  \item Giá trị hiện tại của cảm biến trong nhà chỉ hơn thời tiết ngoài trời rất ít (CV 0,249 so với 0,227), và MAE còn cao hơn.
+  \item Thêm \textbf{biến động cảm biến trong nhà} tạo khác biệt lớn: test $R^2$ 0,364, MAE 36,1 Wh, thắng nền ở cả 5 fold.
+        Gộp thêm thời tiết ngoài trời vào đó không cải thiện.
+\end{itemize}
+\textbf{Trả lời:} có, cảm biến nhiều phòng trong nhà giúp dự đoán tốt hơn rõ rệt so với chỉ dùng thời tiết ngoài trời
+(test $R^2$ 0,364 so với 0,228), nhưng chủ yếu thông qua \emph{biến động gần đây} của chúng. Khi đã có thông tin trong nhà,
+thời tiết ngoài trời gần như không thêm được gì.
+
+% ---------------------------------------------------------------------
+\subsection{Độ chính xác chi tiết và phần dư}
+\label{sec:olsacc}
+
+\begin{table}[H]
+\centering
+\caption{MAE (Wh) theo mức tiêu thụ thực tế trên tập test}
+\label{tab:olslevel}
+\small
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Mức thực tế} & \textbf{Tỉ lệ (\%)} & \textbf{TB thực tế} & \textbf{TB dự đoán OLS-4} & \textbf{MAE hằng số} & \textbf{MAE OLS-4} \\
+\midrule
+$\le 60$ Wh & 50,5 & 52,8 & 68,7 & 7,2 & 17,6 \\
+60--100 Wh & 29,3 & 82,3 & 96,7 & 22,3 & 21,9 \\
+100--200 Wh & 12,3 & 128,9 & 121,7 & 68,9 & 34,4 \\
+200--400 Wh & 5,7 & 288,5 & 155,6 & 228,5 & 149,1 \\
+$> 400$ Wh & 2,1 & 532,7 & 143,2 & 472,7 & 389,4 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Theo mức tiêu thụ} (Bảng~\ref{tab:olslevel}):
+        \begin{itemize}
+          \item Ở mức thấp (một nửa tập test), mô hình đoán cao hơn thực tế, và đoán hằng số còn tốt hơn.
+          \item Ở các đỉnh trên 200 Wh, mô hình hụt nặng.
+          \item So với OLS-1, OLS-4 bắt đỉnh tốt hơn: MAE ở mốc 200--400 Wh giảm từ 171 xuống 149 Wh, và dự đoán lớn nhất tăng từ 258 lên 515 Wh.
+        \end{itemize}
+  \item \textbf{Theo giờ:} mô hình có ích nhất vào 12--16h và 17--21h (MAE 42,2 và 50,6 Wh, so với 51,4 và 71,2 Wh của dự đoán hằng số).
+        Ban đêm, khi tiêu thụ thấp và đều, mô hình kém dự đoán hằng số một chút.
+  \item \textbf{Độ gần đúng:} 85\% dự đoán sai không quá 50 Wh, nhưng chỉ 33\% sai không quá 10 Wh.
+\end{itemize}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{ols_residuals.png}
+  \caption{Phần dư của OLS-4 trên tập test (thang log).}
+  \label{fig:olsres}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{ols_pred_week.png}
+  \caption{Dự đoán và thực tế trong tuần 09/05--15/05/2016 (tập test).}
+  \label{fig:olsweek}
+\end{figure}
+
+\begin{itemize}
+  \item Trung bình phần dư là $-0{,}082$: trên test, mô hình dự đoán cao hơn khoảng 8\%, phù hợp với dịch chuyển phân phối giữa train và test.
+        Phần dư âm ở phần lớn các giờ và các ngày (Hình~\ref{fig:olsres}).
+  \item Phần dư lệch phải (skew 1,58; Q-Q plot cong ở đuôi trên), ứng với các đỉnh bị đoán thiếu.
+  \item Durbin--Watson 0,675 và ACF tại độ trễ 1 khoảng 0,65: phần dư vẫn tự tương quan mạnh. Giả định sai số độc lập của OLS không thỏa,
+        nên bảng hệ số phải dùng sai số chuẩn HAC.
+  \item Hình~\ref{fig:olsweek} cho thấy OLS-4 phản ứng theo các đợt tăng tốt hơn OLS-1, nhưng thường trễ một chút vì chỉ dùng biến động trong quá khứ.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\subsection{Kết luận cho mô hình}
+
+\begin{enumerate}
+  \item \textbf{Mô hình cuối (OLS-4)} là Linear Regression thuần trên $\log(\text{Appliances})$ với 101 biến (mọi VIF $< 10$).
+        Mô hình đạt test $R^2$ (log) 0,353, MAE 36,3 Wh, RMSE 78,0 Wh, so với 41,7 và 94,7 Wh của dự đoán hằng số.
+  \item \textbf{Đa cộng tuyến} làm hệ số của OLS đầy đủ đổi dấu giữa các đoạn train. Chọn biến theo VIF làm hệ số ổn định hơn,
+        nhưng không tự làm mô hình chính xác hơn.
+  \item \textbf{Cải thiện chính đến từ đặc trưng:} biến động gần đây của cảm biến trong nhà tăng test $R^2$ khoảng 0,10 và thắng ở cả 5 fold.
+  \item \textbf{Câu hỏi 1:} quan trọng nhất là biến động cảm biến trong nhà, đặc biệt ở phòng giặt (3), sau đó là phòng con (8) và bếp (1);
+        tiếp theo là giờ trong ngày và \code{lights}. Mức thời tiết ngoài trời gần như không đóng góp.
+  \item \textbf{Câu hỏi 2:} cảm biến trong nhà giúp rõ rệt so với chỉ dùng thời tiết ngoài trời, nhưng chỉ khi dùng biến động của chúng.
+\end{enumerate}
+
+\paragraph{Hạn chế.}
+\begin{itemize}
+  \item Mô hình chỉ giải thích khoảng 35\% phương sai của $\log y$; đoán cao ở mức thấp và hụt nặng các đỉnh trên 200 Wh.
+  \item Phần dư còn tự tương quan mạnh và lệch về một phía trên test do dịch chuyển phân phối.
+  \item Kết luận về hệ số là liên hệ thống kê trong dữ liệu này, không phải quan hệ nhân quả.
+\end{itemize}

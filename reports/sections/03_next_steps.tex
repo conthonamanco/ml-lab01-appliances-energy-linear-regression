@@ -23,7 +23,7 @@ M3 & Trong nhà + ngoài trời & $\log y$ & Giá trị cộng thêm của cảm
 M4 & M3 + one-hot giờ + \code{is\_weekend} + \code{lights} & $\log y$ & Giờ là yếu tố mạnh nhất \\
 M5 & Như M4 & $y$ (Wh) & Tác dụng của biến đổi $\log$ \\
 M6 & Tập biến rút gọn theo VIF & $\log y$ & Hệ số ổn định, diễn giải được \\
-M7 & Tất cả biến, Ridge/Lasso & $\log y$ & Xử lý đa cộng tuyến \\
+M7 & M6 + biến động gần đây của cảm biến trong nhà & $\log y$ & Bắt các đợt tăng mà giá trị hiện tại bỏ lỡ \\
 M8 & M4 + tương tác giờ $\times$ cuối tuần hoặc bậc 2 & $\log y$ & Kiểm tra quan hệ phi tuyến \\
 \bottomrule
 \end{tabularx}

@@ -1,0 +1,7 @@
+model,số biến,CV R² (log),R2 (log),MAE (Wh),RMSE (Wh),fold thắng nền
+Thời gian + lights (nền),25,0.222,0.209,37.452,85.586,0/5
++ ngoài trời,31,0.227,0.228,37.653,84.612,3/5
++ ngoài trời + biến động ngoài trời,55,0.222,0.212,38.441,84.707,3/5
++ trong nhà,38,0.249,0.235,38.923,82.768,2/5
++ trong nhà + biến động trong nhà,96,0.382,0.364,36.053,77.614,5/5
+"+ tất cả (trong nhà, ngoài trời, biến động trong nhà)",101,0.381,0.353,36.277,78.006,5/5

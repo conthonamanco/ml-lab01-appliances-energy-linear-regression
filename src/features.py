@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 
 from .config import (TARGET, LOG_TARGET, INDOOR, OUTDOOR, IN_T, IN_RH,
-                     DYN_DIFFS, DYN_STD_WINDOW, TARGET_LAGS)
+                     DYN_DIFFS, DYN_STD_WINDOW)
 
 
 def add_time_features(df):
@@ -52,16 +52,6 @@ def add_sensor_dynamics(df, cols=None, diffs=DYN_DIFFS, std_window=DYN_STD_WINDO
             new[f"{c}_d{k}"] = df[c].diff(k)
         new[f"{c}_std{std_window}"] = df[c].rolling(std_window).std()
     return pd.concat([df, pd.DataFrame(new, index=df.index).fillna(0.0)], axis=1)
-
-
-def add_target_lags(df, lags=TARGET_LAGS):
-    """Giá trị quá khứ của log(Appliances) – CHỈ dùng cho biến thể 'dự báo 10 phút tới'.
-    Các dòng đầu không đủ lịch sử mang NaN, cần loại bỏ trước khi huấn luyện."""
-    df = df.sort_values("date").copy()
-    for k in lags:
-        df[f"lag{k}"] = df[LOG_TARGET].shift(k)
-    df["roll6"] = df[LOG_TARGET].shift(1).rolling(6).mean()
-    return df
 
 
 def build_features(df):
