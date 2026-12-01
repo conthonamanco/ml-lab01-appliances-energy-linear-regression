@@ -1,0 +1,19 @@
+\section{Mô tả bài toán và động lực}
+
+\subsection{Động lực}
+\todo{Viết lý do chọn bài toán: vì sao dự đoán điện năng thiết bị gia dụng là thú vị/hữu ích.}
+
+\subsection{Mục tiêu}
+Xây dựng các mô hình \textbf{Linear Regression} để dự đoán \code{Appliances} -- điện năng tiêu thụ của
+các thiết bị trong một hộ gia đình trong mỗi khoảng 10 phút (đơn vị Wh) -- từ:
+\begin{itemize}
+  \item nhiệt độ và độ ẩm đo trong 8 phòng của ngôi nhà;
+  \item cảm biến đặt bên ngoài nhà và dữ liệu thời tiết từ trạm khí tượng (nhiệt độ, áp suất, độ ẩm, tốc độ gió, tầm nhìn, điểm sương);
+  \item các đặc trưng thời gian (giờ trong ngày, cuối tuần) và điện năng của đèn (\code{lights}).
+\end{itemize}
+
+\subsection{Câu hỏi nghiên cứu}
+\begin{enumerate}
+  \item Những yếu tố môi trường nào có quan hệ mạnh nhất với điện năng tiêu thụ?
+  \item Dữ liệu cảm biến trong nhiều phòng có giúp dự đoán tốt hơn so với chỉ dùng thời tiết bên ngoài không?
+\end{enumerate}

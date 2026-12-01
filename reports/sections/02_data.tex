@@ -1,0 +1,389 @@
+\section{Mô tả dữ liệu}
+\label{sec:data}
+
+Toàn bộ phân tích trong phần này được thực hiện trong notebook \code{notebooks/01\_eda.ipynb}.
+Mọi nhận xét đều dựa trên số liệu và biểu đồ thu được từ dữ liệu, không sử dụng kiến thức chuyên ngành bên ngoài.
+
+% ---------------------------------------------------------------------
+\subsection{Nguồn dữ liệu}
+Bộ dữ liệu \emph{Appliances Energy Prediction} được lấy từ UCI Machine Learning Repository~\cite{uci374},
+do Candanedo và cộng sự công bố~\cite{candanedo2017}, giấy phép CC BY 4.0.
+Dữ liệu gồm 19.735 quan sát được ghi mỗi 10 phút trong khoảng 137 ngày, từ 17:00 ngày 11/01/2016 đến 18:00 ngày 27/05/2016,
+với 29 cột: 1 cột thời gian (\code{date}), biến mục tiêu \code{Appliances} và 27 biến số khác (Bảng~\ref{tab:vars}).
+
+\begin{table}[H]
+\centering
+\caption{Từ điển biến (theo mô tả của UCI)}
+\label{tab:vars}
+\small
+\begin{tabularx}{\textwidth}{l l X l}
+\toprule
+\textbf{Nhóm} & \textbf{Biến} & \textbf{Ý nghĩa} & \textbf{Đơn vị} \\
+\midrule
+Mục tiêu & \code{Appliances} & Điện năng tiêu thụ của thiết bị trong 10 phút & Wh \\
+Điện khác & \code{lights} & Điện năng của đèn trong 10 phút & Wh \\
+\midrule
+\multirow{8}{*}{Trong nhà} & \code{T1}, \code{RH\_1} & Nhiệt độ / độ ẩm phòng bếp & °C / \% \\
+ & \code{T2}, \code{RH\_2} & Phòng khách & °C / \% \\
+ & \code{T3}, \code{RH\_3} & Phòng giặt & °C / \% \\
+ & \code{T4}, \code{RH\_4} & Phòng làm việc & °C / \% \\
+ & \code{T5}, \code{RH\_5} & Phòng tắm & °C / \% \\
+ & \code{T7}, \code{RH\_7} & Phòng ủi đồ & °C / \% \\
+ & \code{T8}, \code{RH\_8} & Phòng ngủ của con & °C / \% \\
+ & \code{T9}, \code{RH\_9} & Phòng của bố mẹ & °C / \% \\
+\midrule
+Ngoài nhà & \code{T6}, \code{RH\_6} & Cảm biến gắn bên ngoài tòa nhà (phía bắc) & °C / \% \\
+\midrule
+\multirow{6}{*}{Trạm thời tiết} & \code{T\_out} & Nhiệt độ ngoài trời & °C \\
+ & \code{Press\_mm\_hg} & Áp suất & mm Hg \\
+ & \code{RH\_out} & Độ ẩm ngoài trời & \% \\
+ & \code{Windspeed} & Tốc độ gió & m/s \\
+ & \code{Visibility} & Tầm nhìn & km \\
+ & \code{Tdewpoint} & Điểm sương & °C \\
+\midrule
+Kiểm soát & \code{rv1}, \code{rv2} & Biến ngẫu nhiên do tác giả thêm vào & -- \\
+Thời gian & \code{date} & Thời điểm ghi (bước 10 phút) & -- \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Trong báo cáo, các biến được chia thành bốn nhóm: \textbf{trong nhà} (16 biến \code{T1}--\code{T9}, \code{RH\_1}--\code{RH\_9} trừ \code{T6}, \code{RH\_6}),
+\textbf{ngoài trời} (\code{T6}, \code{RH\_6} và 6 biến của trạm thời tiết), \textbf{thời gian} và \textbf{\code{lights}}.
+
+% ---------------------------------------------------------------------
+\subsection{Chất lượng dữ liệu và tiền xử lý}
+Kết quả kiểm tra:
+\begin{itemize}
+  \item \textbf{Không có giá trị thiếu} và \textbf{không có dòng trùng lặp}; chuỗi thời gian \textbf{liên tục} đúng bước 10 phút (19.735 mốc, không mốc nào bị thiếu). Vì vậy không cần điền khuyết hay nội suy.
+  \item \code{rv1} và \code{rv2} \textbf{giống hệt nhau ở mọi dòng}. Đưa cả hai vào mô hình sẽ gây đa cộng tuyến hoàn hảo, nên \code{rv2} bị loại.
+  \item \code{Appliances} và \code{lights} đều là \textbf{bội số của 10}: biến mục tiêu chỉ nhận vài chục mức giá trị rời rạc.
+  \item Mọi biến độ ẩm đều nằm trong khoảng $[0, 100]$, không có giá trị ngoài khoảng đo.
+\end{itemize}
+
+Các bước tiền xử lý dùng chung cho mọi mô hình (cài đặt trong \code{src/features.py}):
+\begin{enumerate}
+  \item Loại \code{rv2}.
+  \item Tạo đặc trưng thời gian từ \code{date}: giờ (\code{hour}), thứ (\code{dayofweek}), \code{is\_weekend}, one-hot theo giờ \code{h\_1}--\code{h\_23}, và cặp $\sin(2\pi\cdot\text{hour}/24)$, $\cos(2\pi\cdot\text{hour}/24)$.
+  \item Tạo biến mục tiêu biến đổi $\log(\text{Appliances})$ (mục~\ref{sec:target}).
+  \item Tạo các biến tóm tắt theo nhóm: \code{T\_in\_mean}, \code{RH\_in\_mean}, \code{T\_in\_minus\_out}, \code{lights\_on}.
+  \item Chia train/test \textbf{theo thời gian}: 75\% đầu (đến 23/04/2016 11:40) làm tập huấn luyện, 25\% cuối làm tập kiểm tra (mục~\ref{sec:split}).
+\end{enumerate}
+
+% ---------------------------------------------------------------------
+\subsection{Biến mục tiêu \code{Appliances}}
+\label{sec:target}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{04_target_distribution.png}
+  \caption{Phân phối của \code{Appliances}: histogram, boxplot và hàm phân phối tích lũy (trục log).}
+  \label{fig:target}
+\end{figure}
+
+\code{Appliances} có trung vị 60 Wh, trung bình 97,7 Wh, độ lệch chuẩn 102,5 Wh, nhỏ nhất 10 Wh và lớn nhất 1.080 Wh.
+Phân phối \textbf{lệch phải rất mạnh} (skewness 3,39, kurtosis 13,67; Hình~\ref{fig:target}): 75\% số quan sát không vượt quá 100 Wh,
+nhưng 5\% quan sát lớn hơn 330 Wh. Ba mức phổ biến nhất là 50 Wh (22,1\%), 60 Wh (16,6\%) và 40 Wh (10,2\%).
+
+Vì phương pháp bình phương tối thiểu rất nhạy với các giá trị lớn, ta so sánh một số phép biến đổi (Bảng~\ref{tab:transform}, Hình~\ref{fig:transform}).
+
+\begin{table}[H]
+\centering
+\caption{Độ lệch và độ nhọn của biến mục tiêu sau các phép biến đổi}
+\label{tab:transform}
+\begin{tabular}{lrr}
+\toprule
+\textbf{Biến đổi} & \textbf{Skewness} & \textbf{Kurtosis} \\
+\midrule
+Gốc (Wh) & 3,39 & 13,67 \\
+$\sqrt{y}$ & 2,24 & 5,54 \\
+$\log y$ & 1,17 & 1,55 \\
+Box-Cox ($\lambda = -0{,}53$) & $-0{,}05$ & 1,08 \\
+$1/y$ & 1,42 & 6,57 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{04_target_transforms.png}
+  \caption{Histogram (trên) và Q-Q plot so với phân phối chuẩn (dưới) của biến mục tiêu sau các phép biến đổi.}
+  \label{fig:transform}
+\end{figure}
+
+Phép $\log$ giảm skewness từ 3,39 xuống 1,17 và làm phần thân phân phối bám đường chuẩn tốt hơn nhiều; Box-Cox đưa skewness về gần 0
+nhưng hệ số của mô hình khó diễn giải hơn. Vì $\min(y) = 10 > 0$, có thể dùng $\log y$ trực tiếp.
+\textbf{Quyết định:} dùng $\log(\text{Appliances})$ làm biến mục tiêu chính, đồng thời giữ ít nhất một mô hình trên thang gốc để so sánh.
+Khi đánh giá, dự đoán luôn được đổi về Wh bằng hàm $\exp$ để các mô hình so sánh được với nhau.
+
+% ---------------------------------------------------------------------
+\subsection{Phân phối các biến đầu vào và ngoại lai}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{05_hist_indoor_temp.png}
+  \includegraphics[width=\textwidth]{05_hist_outdoor.png}
+  \caption{Phân phối nhiệt độ trong nhà (trên) và các biến ngoài trời cùng \code{lights} (dưới).}
+  \label{fig:hist}
+\end{figure}
+
+Từ Hình~\ref{fig:hist} và bảng thống kê mô tả:
+\begin{itemize}
+  \item Nhiệt độ trong nhà dao động hẹp (độ lệch chuẩn 1,6--2,2 °C) và gần đối xứng; \code{T6}, \code{T\_out} dao động rộng hơn nhiều (5--6 °C).
+  \item \code{RH\_6} trải gần đều từ 1\% đến 100\% (độ lệch chuẩn 31\%), khác hẳn các độ ẩm trong nhà.
+  \item \code{RH\_5} lệch phải (skewness 1,87); \code{Visibility} dồn nhiều vào giá trị 40 km.
+  \item \code{lights} bằng 0 ở 77,3\% số dòng. Khi \code{lights} $> 0$, \code{Appliances} trung bình là 135,5 Wh so với 86,6 Wh khi \code{lights} $= 0$.
+  \item Các biến có thang đo rất khác nhau (áp suất $\approx 755$, nhiệt độ $\approx 20$, tốc độ gió $\approx 4$), nên cần chuẩn hóa trước khi so sánh hệ số.
+\end{itemize}
+
+\paragraph{Ngoại lai.}
+Theo quy tắc IQR, 10,8\% số dòng của \code{Appliances} (2.138 dòng, lớn hơn 175 Wh) là ngoại lai. Tỉ lệ này quá lớn để coi là lỗi đo,
+và Hình~\ref{fig:outlier} cho thấy chúng tập trung vào các giờ ban ngày và chiều tối, gần như không xuất hiện ban đêm.
+Như vậy các giá trị lớn là một phần cấu trúc của dữ liệu, nên \textbf{không loại bỏ}; phép biến đổi $\log$ được dùng để giảm ảnh hưởng của chúng.
+Với biến đầu vào, \code{lights} (22,7\%) và \code{Visibility} (12,8\%) bị IQR đánh dấu nhiều do hình dạng phân phối (dồn vào một giá trị),
+không phải do giá trị bất thường, nên cũng được giữ nguyên.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{06_target_outliers_by_hour.png}
+  \caption{Tỉ lệ các quan sát \code{Appliances} vượt ngưỡng IQR theo giờ trong ngày.}
+  \label{fig:outlier}
+\end{figure}
+
+% ---------------------------------------------------------------------
+\subsection{Mẫu hình theo thời gian}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{07_hour_dayofweek.png}
+  \caption{\code{Appliances} theo giờ trong ngày (trái) và $\log$(\code{Appliances}) theo thứ trong tuần (phải).}
+  \label{fig:hour}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{07_heatmap_hour_dow.png}
+  \caption{\code{Appliances} trung bình theo giờ $\times$ thứ.}
+  \label{fig:heat}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Chu kỳ ngày--đêm rất rõ} (Hình~\ref{fig:hour}, \ref{fig:heat}): từ 0h đến 6h tiêu thụ thấp và ổn định (trung bình khoảng 50 Wh);
+        tăng từ 7h, có đỉnh phụ quanh 11h và đỉnh chính 17h--19h (trung bình 190 Wh lúc 18h). Kiểm định Kruskal--Wallis theo giờ cho $H = 6696$, $p \approx 0$.
+  \item Chỉ riêng biến giờ (dạng phân loại) giải thích được $\eta^2 = 26{,}1\%$ phương sai của $\log y$; thứ trong tuần chỉ giải thích 0,8\%.
+  \item Cuối tuần có hồ sơ theo giờ khác ngày thường (Hình~\ref{fig:weekend}): cao hơn trong khoảng 8h--13h (khoảng 160 so với 123 Wh lúc 11h), nhưng đỉnh 18h thấp hơn. Kiểm định Mann--Whitney: $p \approx 3\cdot 10^{-18}$.
+  \item Không có xu hướng dài hạn rõ ràng qua các tháng: trung vị theo tháng là 50--60 Wh, trung bình 94--101 Wh (Hình~\ref{fig:ts}).
+\end{itemize}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{07_weekday_vs_weekend.png}
+  \caption{Hồ sơ \code{Appliances} theo giờ: ngày thường và cuối tuần.}
+  \label{fig:weekend}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{07_timeseries.png}
+  \caption{Chuỗi thời gian \code{Appliances}: từng mốc 10 phút (trên) và trung bình theo ngày (dưới).}
+  \label{fig:ts}
+\end{figure}
+
+\textbf{Hệ quả cho mô hình:} quan hệ giữa giờ và mục tiêu không tuyến tính (tăng, giảm, có hai đỉnh), nên không đưa \code{hour} dạng số 0--23 vào mô hình
+mà dùng one-hot theo giờ hoặc cặp $\sin/\cos$; đồng thời thêm \code{is\_weekend}.
+
+% ---------------------------------------------------------------------
+\subsection{Tương quan với biến mục tiêu}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.72\textwidth]{08_corr_with_target.png}
+  \caption{Hệ số tương quan Spearman của từng biến với \code{Appliances}, tô màu theo nhóm biến.}
+  \label{fig:corr}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Các biến có tương quan mạnh nhất với biến mục tiêu}
+\label{tab:corr}
+\begin{tabular}{llrrr}
+\toprule
+\textbf{Biến} & \textbf{Nhóm} & \textbf{Pearson ($y$)} & \textbf{Pearson ($\log y$)} & \textbf{Spearman} \\
+\midrule
+\code{T2} & trong nhà & 0,120 & 0,215 & 0,305 \\
+\code{lights} & điện & 0,197 & 0,261 & 0,302 \\
+\code{RH\_out} & thời tiết & $-0{,}152$ & $-0{,}226$ & $-0{,}269$ \\
+\code{T1} & trong nhà & 0,055 & 0,161 & 0,244 \\
+\code{T6} & ngoài nhà & 0,118 & 0,197 & 0,242 \\
+\code{T8} & trong nhà & 0,040 & 0,154 & 0,236 \\
+\code{RH\_6} & ngoài nhà & $-0{,}083$ & $-0{,}174$ & $-0{,}230$ \\
+\code{RH\_8} & trong nhà & $-0{,}094$ & $-0{,}165$ & $-0{,}217$ \\
+\code{T3} & trong nhà & 0,085 & 0,167 & 0,217 \\
+\code{T\_out} & thời tiết & 0,099 & 0,176 & 0,216 \\
+\midrule
+\code{Press\_mm\_hg} & thời tiết & $-0{,}035$ & $-0{,}073$ & $-0{,}096$ \\
+\code{Tdewpoint} & thời tiết & 0,015 & 0,056 & 0,075 \\
+\code{Visibility} & thời tiết & 0,000 & $-0{,}011$ & $-0{,}004$ \\
+\code{rv1} & ngẫu nhiên & $-0{,}011$ & $-0{,}010$ & $-0{,}009$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Nhận xét (Bảng~\ref{tab:corr}, Hình~\ref{fig:corr}, \ref{fig:scatter}):
+\begin{itemize}
+  \item \textbf{Mọi tương quan đều yếu}: $|\rho| \le 0{,}31$. Không biến đơn lẻ nào giải thích được nhiều biến thiên của mục tiêu.
+  \item Nhiệt độ (\code{T2}, \code{T1}, \code{T6}, \code{T8}, \code{T3}, \code{T\_out}) tương quan \textbf{dương};
+        độ ẩm (\code{RH\_out}, \code{RH\_6}, \code{RH\_8}, \code{RH\_9}) tương quan \textbf{âm};
+        áp suất, điểm sương, tầm nhìn gần như không tương quan.
+  \item Tương quan với $\log y$ lớn hơn rõ so với $y$ gốc (ví dụ \code{T2}: 0,12 lên 0,22), tức là quan hệ ``tuyến tính hơn'' sau biến đổi.
+  \item Theo Mutual Information (Hình~\ref{fig:mi}), \code{hour} mang nhiều thông tin nhất (0,29), gấp hơn hai lần biến môi trường đứng sau (\code{T9}: 0,12).
+  \item Đường trung bình theo khoảng (Hình~\ref{fig:scatter}) cho thấy quan hệ đơn điệu nhưng có xu hướng bão hòa (\code{T2}, \code{T1} đi ngang sau khoảng 22 °C), và độ phân tán rất lớn quanh đường này.
+\end{itemize}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{08_scatter_top_features.png}
+  \caption{Quan hệ giữa 8 biến tương quan mạnh nhất và $\log$(\code{Appliances}); đường cam là trung bình theo 20 khoảng.}
+  \label{fig:scatter}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.6\textwidth]{08_mutual_information.png}
+  \caption{Mutual Information giữa các biến và $\log$(\code{Appliances}).}
+  \label{fig:mi}
+\end{figure}
+
+% ---------------------------------------------------------------------
+\subsection{Đa cộng tuyến}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{09_corr_heatmap_full.png}
+  \caption{Ma trận tương quan Pearson giữa tất cả các biến số.}
+  \label{fig:corrfull}
+\end{figure}
+
+Các nhiệt độ trong nhà tương quan rất mạnh với nhau ($|r|$ trung bình 0,83; ví dụ \code{T7}--\code{T9}: 0,945) và khá mạnh với \code{T6}/\code{T\_out} ($|r|$ trung bình 0,66);
+\code{T6} và \code{T\_out} gần như trùng nhau ($r = 0{,}975$). Các độ ẩm trong nhà cũng tương quan với nhau ($|r|$ trung bình 0,68).
+
+Hệ số phóng đại phương sai $\text{VIF}_j = 1/(1 - R_j^2)$ (Hình~\ref{fig:vif}) cho thấy \textbf{15 trên 26 biến có VIF $> 10$},
+cao nhất là \code{T\_out} (146,8), \code{Tdewpoint} (86,1) và \code{RH\_out} (49,2). Loại dần biến có VIF lớn nhất
+(\code{T\_out}, \code{T2}, \code{T9}, \code{T6}, \code{RH\_4}, \code{T7}, \code{T1}) thì mọi VIF còn lại đều nhỏ hơn 10, và condition number của ma trận đã chuẩn hóa giảm từ 50 xuống 10.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{09_vif.png}
+  \caption{VIF của tất cả biến (trái, trục log) và sau khi loại dần các biến có VIF $> 10$ (phải).}
+  \label{fig:vif}
+\end{figure}
+
+Hậu quả của đa cộng tuyến được thấy rõ khi khớp OLS với tất cả biến môi trường: \textbf{10/26 hệ số ngược dấu} với tương quan đơn biến
+(ví dụ \code{T\_out} có hệ số chuẩn hóa $-0{,}35$ trong khi tương quan đơn biến là $+0{,}16$). Hệ số của \code{T\_out}, \code{T2}, \code{T6}, \code{T1}
+còn dao động mạnh, thậm chí đổi dấu, khi đổi khoảng huấn luyện (Hình~\ref{fig:coefstab}), trong khi hệ số của \code{lights} và \code{rv1} ổn định.
+Vì vậy \textbf{không thể diễn giải trực tiếp hệ số} của mô hình dùng tất cả biến; muốn diễn giải cần dùng tập biến rút gọn, biến trung bình theo nhóm, hoặc Ridge.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{13_coef_stability.png}
+  \caption{Hệ số OLS (biến chuẩn hóa) qua 5 đoạn huấn luyện mở rộng dần của TimeSeriesSplit.}
+  \label{fig:coefstab}
+\end{figure}
+
+% ---------------------------------------------------------------------
+\subsection{Biến ngẫu nhiên \code{rv1}, \code{rv2}}
+\code{rv1} phân phối gần đều trên $[0, 50]$, có tương quan với $\log y$ là $r = -0{,}010$ ($p = 0{,}15$), và tương quan lớn nhất với các biến khác chỉ 0,02.
+Biến này được dùng làm \textbf{biến kiểm soát}: một biến thật mà hệ số không lớn hơn và không ổn định hơn hệ số của \code{rv1} thì được coi là không đóng góp cho mô hình.
+
+% ---------------------------------------------------------------------
+\subsection{Tự tương quan và cách chia dữ liệu}
+\label{sec:split}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{11_acf.png}
+  \caption{Hàm tự tương quan của $\log$(\code{Appliances}).}
+  \label{fig:acf}
+\end{figure}
+
+$\log y$ có tự tương quan 0,83 sau 10 phút, 0,50 sau 1 giờ và có đỉnh lặp lại 0,36 sau 1 ngày (Hình~\ref{fig:acf}).
+Các quan sát vì vậy \textbf{không độc lập}. Nếu chia train/test ngẫu nhiên, các dòng cách nhau 10 phút (gần như giống nhau) sẽ nằm ở cả hai tập
+và kết quả đánh giá bị lạc quan: với cùng một mô hình, KFold ngẫu nhiên cho $R^2 = 0{,}372$, còn TimeSeriesSplit chỉ cho $R^2 = 0{,}138$.
+Do đó dữ liệu được \textbf{chia theo thời gian}, và cross-validation dùng TimeSeriesSplit.
+
+Khi chia theo thời gian, phân phối các biến đầu vào thay đổi giữa hai tập (Hình~\ref{fig:shift}):
+\code{T\_out} trung bình 5,9 °C ở tập train so với 11,9 °C ở tập test, \code{RH\_6} giảm từ 64\% xuống 25\%,
+trong khi \code{Appliances} gần như không đổi (98,8 và 94,4 Wh). Đây là \textbf{dịch chuyển phân phối}, cần lưu ý khi giải thích kết quả trên tập test.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{11_distribution_shift.png}
+  \caption{Phân phối một số biến ở tập train (75\% đầu) và tập test (25\% cuối).}
+  \label{fig:shift}
+\end{figure}
+
+% ---------------------------------------------------------------------
+\subsection{Thử nghiệm sơ bộ: trong nhà và ngoài trời}
+Để định hướng câu hỏi nghiên cứu thứ hai, ta khớp nhanh các mô hình Linear Regression (chuẩn hóa + OLS, mục tiêu $\log y$) với các tập biến khác nhau,
+đánh giá bằng TimeSeriesSplit 5 lần trên tập train và trên tập test (Bảng~\ref{tab:baseline}). Mốc ``dự đoán hằng số'' (luôn dự đoán trung vị 60 Wh) có MAE 41,7 Wh và RMSE 94,7 Wh.
+
+\begin{table}[H]
+\centering
+\caption{Kết quả baseline Linear Regression theo tập biến (mục tiêu $\log y$, chia theo thời gian)}
+\label{tab:baseline}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrrr}
+\toprule
+\textbf{Tập biến} & \textbf{Số biến} & \textbf{CV $R^2$} & \textbf{Test $R^2$} & \textbf{MAE (Wh)} & \textbf{RMSE (Wh)} \\
+\midrule
+A. Chỉ thời tiết (trạm) & 6 & 0,015 & 0,091 & 42,5 & 86,6 \\
+B. Ngoài trời (A + \code{T6}, \code{RH\_6}) & 8 & 0,023 & 0,116 & 42,3 & 85,7 \\
+C. Chỉ trong nhà & 16 & 0,124 & 0,151 & 41,1 & 83,7 \\
+D. Trong nhà + ngoài trời & 24 & 0,106 & 0,148 & 41,1 & 83,8 \\
+E. Chỉ thời gian & 24 & 0,221 & 0,221 & 37,8 & 84,8 \\
+F. Ngoài trời + thời gian + \code{lights} & 33 & 0,225 & 0,221 & 37,6 & 85,0 \\
+G. Trong nhà + thời gian + \code{lights} & 41 & 0,245 & 0,259 & 38,1 & 82,0 \\
+H. Tất cả (trừ \code{rv}) & 49 & 0,243 & 0,253 & 37,9 & 82,1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{12_baseline_indoor_vs_outdoor.png}
+  \caption{$R^2$ trên tập test của các baseline.}
+  \label{fig:baseline}
+\end{figure}
+
+\begin{itemize}
+  \item Chỉ dùng cảm biến trong nhà (C) cho $R^2$ cao hơn chỉ dùng ngoài trời (A, B) ở cả cross-validation và tập test.
+        Gộp thêm biến ngoài trời (D) không cải thiện so với C, phù hợp với việc hai nhóm tương quan mạnh với nhau.
+  \item Chỉ riêng đặc trưng thời gian (E) đã đạt $R^2 = 0{,}22$, cao hơn mọi tập chỉ gồm biến môi trường.
+        Khi đã có thời gian và \code{lights}, thêm biến trong nhà (G) tốt hơn thêm biến ngoài trời (F).
+  \item Mọi $R^2$ đều thấp; MAE của mô hình tốt nhất chỉ tốt hơn mốc hằng số khoảng 10\%.
+\end{itemize}
+
+\paragraph{Phần dư.}
+Với baseline G, phần dư trên tập test lệch phải (skewness 1,33), tức là mô hình dự đoán thấp ở các thời điểm tiêu thụ cao.
+Thống kê Durbin--Watson bằng 0,54 (xa giá trị 2), cho thấy phần dư còn tự tương quan dương mạnh, nên p-value của OLS sẽ lạc quan hơn thực tế.
+Phần dư trung bình theo giờ vẫn khác 0 dù đã có one-hot giờ (Hình~\ref{fig:resid}), một biểu hiện khác của dịch chuyển giữa hai giai đoạn.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{13_residuals_baseline_G.png}
+  \caption{Chẩn đoán phần dư của baseline G trên tập test.}
+  \label{fig:resid}
+\end{figure}
+
+% ---------------------------------------------------------------------
+\subsection{Tóm tắt và hệ quả cho thiết kế mô hình}
+\begin{enumerate}
+  \item Dữ liệu sạch, không cần điền khuyết; loại \code{rv2}.
+  \item Biến mục tiêu lệch phải mạnh, nên dùng $\log y$ làm mục tiêu chính và báo cáo sai số trên thang Wh.
+  \item Không loại ngoại lai của biến mục tiêu vì chúng có cấu trúc theo giờ.
+  \item Giờ trong ngày là yếu tố mạnh nhất và có quan hệ phi tuyến, nên mã hóa bằng one-hot hoặc $\sin/\cos$, kèm \code{is\_weekend}.
+  \item Tương quan đơn biến với các yếu tố môi trường đều yếu ($|\rho| \le 0{,}31$): nhiệt độ tương quan dương, độ ẩm tương quan âm.
+  \item Đa cộng tuyến nặng, nên dùng tập biến rút gọn theo VIF, biến trung bình nhóm hoặc Ridge/Lasso khi cần diễn giải hệ số.
+  \item Dữ liệu tự tương quan và có dịch chuyển theo thời gian, nên chia train/test theo thời gian và dùng TimeSeriesSplit.
+  \item Cảm biến trong nhà dự đoán tốt hơn thời tiết ngoài trời; các đặc trưng thời gian đóng góp nhiều nhất.
+\end{enumerate}

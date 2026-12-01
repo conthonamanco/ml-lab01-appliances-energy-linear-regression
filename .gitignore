@@ -19,3 +19,15 @@ desktop.ini
 
 # Bí mật
 .env
+
+# LaTeX (biên dịch trên Overleaf)
+reports/*.aux
+reports/*.bbl
+reports/*.blg
+reports/*.log
+reports/*.out
+reports/*.toc
+reports/*.synctex.gz
+reports/*.fdb_latexmk
+reports/*.fls
+reports/*.pdf

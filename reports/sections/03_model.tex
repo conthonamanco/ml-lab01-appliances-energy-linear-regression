@@ -1,0 +1,32 @@
+\section{Thiết kế mô hình}
+
+Mô hình chính là hồi quy tuyến tính
+\[
+  \log(\text{Appliances}) = \beta_0 + \sum_{j=1}^{p} \beta_j x_j + \varepsilon ,
+\]
+với các hệ số được ước lượng bằng bình phương tối thiểu (OLS) trên biến đầu vào đã chuẩn hóa. Các biến thể có điều chuẩn
+(Ridge: thêm $\alpha\lVert\beta\rVert_2^2$; Lasso: thêm $\alpha\lVert\beta\rVert_1$) vẫn thuộc họ Linear Regression.
+
+Bảng~\ref{tab:models} liệt kê các mô hình dự kiến, mỗi lựa chọn đều dựa trên một kết quả ở Mục~\ref{sec:data}.
+
+\begin{table}[H]
+\centering
+\caption{Các mô hình Linear Regression dự kiến}
+\label{tab:models}
+\small
+\begin{tabularx}{\textwidth}{l X l X}
+\toprule
+\textbf{\#} & \textbf{Biến đầu vào} & \textbf{Mục tiêu} & \textbf{Lý do (từ EDA)} \\
+\midrule
+M1 & Ngoài trời (thời tiết + \code{T6}, \code{RH\_6}) & $\log y$ & Mốc ``chỉ ngoài trời'' cho câu hỏi 2 \\
+M2 & Trong nhà (16 biến) & $\log y$ & So sánh với M1 \\
+M3 & Trong nhà + ngoài trời & $\log y$ & Giá trị cộng thêm của cảm biến trong nhà \\
+M4 & M3 + one-hot giờ + \code{is\_weekend} + \code{lights} & $\log y$ & Giờ là yếu tố mạnh nhất \\
+M5 & Như M4 & $y$ (Wh) & Tác dụng của biến đổi $\log$ \\
+M6 & Tập biến rút gọn theo VIF & $\log y$ & Hệ số ổn định, diễn giải được \\
+M7 & Tất cả biến, Ridge/Lasso & $\log y$ & Xử lý đa cộng tuyến \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\todo{Chọn các mô hình sẽ làm, mô tả chi tiết từng mô hình và cách chọn siêu tham số $\alpha$ (TimeSeriesSplit trên tập train).}

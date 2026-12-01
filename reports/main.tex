@@ -1,0 +1,47 @@
+% =====================================================================
+%  Báo cáo Lab 01 – Linear Regression
+%  Biên dịch trên Overleaf: Menu -> Compiler = pdfLaTeX (mặc định).
+%  Hình được lấy từ thư mục figures/ (do notebooks/01_eda.ipynb sinh ra).
+% =====================================================================
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T5]{fontenc}
+\usepackage[vietnamese]{babel}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs,tabularx,multirow,longtable}
+\usepackage{array}
+\usepackage{float}
+\usepackage{caption,subcaption}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{figures/}}
+\setlist{itemsep=2pt, topsep=4pt}
+\newcommand{\todo}[1]{\textcolor{red}{\textbf{[TODO:} #1\textbf{]}}}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\title{\textbf{Lab 01: Linear Regression}\\[4pt]
+       \large Dự đoán điện năng tiêu thụ của thiết bị gia dụng}
+\author{\todo{Tên thành viên -- MSSV}\\ \todo{Nhóm, lớp}}
+\date{\today}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\newpage
+
+\input{sections/01_problem}
+\input{sections/02_data}
+\input{sections/03_model}
+\input{sections/04_evaluation}
+\input{sections/05_conclusion}
+\input{sections/06_application}
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}
