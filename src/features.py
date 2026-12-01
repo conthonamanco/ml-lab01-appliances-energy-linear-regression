@@ -2,7 +2,8 @@
 import numpy as np
 import pandas as pd
 
-from .config import TARGET, LOG_TARGET, INDOOR, IN_T, IN_RH
+from .config import (TARGET, LOG_TARGET, INDOOR, OUTDOOR, IN_T, IN_RH,
+                     DYN_DIFFS, DYN_STD_WINDOW, TARGET_LAGS)
 
 
 def add_time_features(df):
@@ -37,9 +38,36 @@ def add_group_features(df):
     return df
 
 
+def add_sensor_dynamics(df, cols=None, diffs=DYN_DIFFS, std_window=DYN_STD_WINDOW):
+    """Biến động gần đây của cảm biến (chỉ dùng quá khứ, không rò rỉ thông tin):
+    - {c}_d{k}: thay đổi so với k bước trước (1 bước = 10 phút)
+    - {c}_std{w}: độ lệch chuẩn trong w bước gần nhất
+    Vài dòng đầu chuỗi chưa đủ lịch sử được điền 0 (coi như không thay đổi).
+    Dữ liệu phải được sắp xếp theo thời gian và tính TRƯỚC khi chia train/test."""
+    df = df.sort_values("date").copy()
+    cols = cols or (INDOOR + OUTDOOR)
+    new = {}
+    for c in cols:
+        for k in diffs:
+            new[f"{c}_d{k}"] = df[c].diff(k)
+        new[f"{c}_std{std_window}"] = df[c].rolling(std_window).std()
+    return pd.concat([df, pd.DataFrame(new, index=df.index).fillna(0.0)], axis=1)
+
+
+def add_target_lags(df, lags=TARGET_LAGS):
+    """Giá trị quá khứ của log(Appliances) – CHỈ dùng cho biến thể 'dự báo 10 phút tới'.
+    Các dòng đầu không đủ lịch sử mang NaN, cần loại bỏ trước khi huấn luyện."""
+    df = df.sort_values("date").copy()
+    for k in lags:
+        df[f"lag{k}"] = df[LOG_TARGET].shift(k)
+    df["roll6"] = df[LOG_TARGET].shift(1).rolling(6).mean()
+    return df
+
+
 def build_features(df):
     """Toàn bộ pipeline đặc trưng dùng chung; bỏ rv2 vì trùng hoàn toàn rv1."""
     df = add_time_features(df)
     df = add_target_transform(df)
     df = add_group_features(df)
-    return df.drop(columns=["rv2"], errors="ignore")
+    df = add_sensor_dynamics(df)
+    return df.drop(columns=["rv2"], errors="ignore").reset_index(drop=True)

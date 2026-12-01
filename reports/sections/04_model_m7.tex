@@ -241,24 +241,136 @@ với mức cải thiện vừa phải ($+0{,}04$ đến $+0{,}07$ $R^2$).
 \end{itemize}
 
 % ---------------------------------------------------------------------
-\subsection{Kết luận cho mô hình M7}
+\subsection{Cải thiện: đặc trưng biến động cảm biến trong nhà}
+\label{sec:m7imp}
+
+\paragraph{Vấn đề.} Dự đoán của Ridge ở trên quá mượt: giá trị lớn nhất trên tập test chỉ khoảng 234 Wh, trong khi thực tế lên tới 850 Wh.
+Ở một nửa số mốc tiêu thụ thấp, mô hình còn kém việc luôn đoán 60 Wh. Mô hình chỉ thấy \emph{giá trị hiện tại} của cảm biến.
+
+\paragraph{Đặc trưng mới.} Với mỗi biến môi trường $x$, ta thêm mức thay đổi $x_t - x_{t-k}$ với $k = 1, 3, 6$ (10, 30, 60 phút)
+và độ lệch chuẩn của $x$ trong 6 bước gần nhất (1 giờ). Như vậy có 64 đặc trưng cho cảm biến trong nhà và 32 cho cảm biến ngoài trời.
+Các đặc trưng này chỉ dùng dữ liệu quá khứ, nên không rò rỉ thông tin. Bài toán vẫn giữ nguyên, \emph{không} dùng giá trị quá khứ của \code{Appliances}.
+Mô hình vẫn là Ridge, $\alpha$ được chọn lại bằng TimeSeriesSplit.
+
+\begin{table}[H]
+\centering
+\caption{Ridge với đặc trưng biến động cảm biến (test 23/04--27/05)}
+\label{tab:m7imp}
+\small
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccccccc}
+\toprule
+\textbf{Tập biến} & \textbf{Số biến} & \textbf{$\alpha$} & \textbf{CV $R^2$} & \textbf{Test $R^2$ (log)} & \textbf{MAE} & \textbf{RMSE} & \textbf{Fold thắng} \\
+\midrule
+Ridge gốc & 49 & 1000 & $0{,}295 \pm 0{,}022$ & 0,251 & 38,6 & 82,1 & -- \\
++ biến động ngoài trời & 81 & 1000 & $0{,}291 \pm 0{,}028$ & 0,253 & 38,7 & 82,0 & 3/5 \\
+\textbf{+ biến động trong nhà} & 113 & 1778 & $\mathbf{0{,}418 \pm 0{,}032}$ & \textbf{0,352} & \textbf{36,3} & \textbf{77,9} & \textbf{5/5} \\
++ cả hai & 145 & 1778 & $0{,}416 \pm 0{,}037$ & 0,346 & 36,6 & 78,1 & 5/5 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth]{m7_imp_folds.png}
+    \caption{$R^2$ từng fold}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\textwidth]{m7_imp_top_dynamics.png}
+    \caption{12 đặc trưng biến động có hệ số lớn nhất}
+  \end{subfigure}
+  \caption{Tác dụng của đặc trưng biến động cảm biến trong nhà.}
+  \label{fig:m7imp}
+\end{figure}
+
 \begin{itemize}
-  \item \textbf{Mô hình chọn: Ridge với $\alpha = 1000$}. Lý do:
+  \item Thêm biến động cảm biến \textbf{trong nhà} làm test $R^2$ (log) tăng từ 0,251 lên 0,352 (R² trên thang Wh tăng từ 0,134 lên 0,220).
+        MAE giảm 2,3 Wh và RMSE giảm 4,2 Wh. Mô hình mới tốt hơn mô hình gốc ở cả 5/5 fold.
+  \item Biến động cảm biến \textbf{ngoài trời} gần như không có tác dụng. Đây là bằng chứng thêm cho câu hỏi 2.
+  \item \textbf{Đóng góp theo phòng}, đo bằng cách bỏ biến động của từng phòng:
         \begin{itemize}
-          \item CV tốt nhất và ổn định nhất;
-          \item trên test tương đương OLS ($R^2$ 0,251, MAE 38,6 Wh, RMSE 82,1 Wh);
-          \item hệ số ổn định hơn OLS khoảng 5 lần nên diễn giải được.
+          \item phòng giặt (\code{T3}, \code{RH\_3}) đóng góp lớn nhất ($\Delta R^2 \approx -0{,}06$ ở cả CV và test);
+          \item tiếp theo là phòng con (8) và bếp (1), khoảng $-0{,}01$ đến $-0{,}02$;
+          \item các phòng còn lại xấp xỉ 0.
         \end{itemize}
-        Lasso bổ sung thông tin chọn biến nhưng kém hơn một chút về cả độ chính xác và độ ổn định.
-  \item \textbf{Câu hỏi 1:} thời gian trong ngày quan trọng nhất. Trong các yếu tố môi trường, nhiệt độ và độ ẩm trong nhà
-        (\code{T3}, \code{RH\_3}, \code{T8}, \code{T9}, \code{RH\_8}) cùng với \code{lights} có quan hệ mạnh nhất với mục tiêu.
-        Biến thời tiết ngoài trời gần như không đóng góp khi đã có biến trong nhà.
-  \item \textbf{Câu hỏi 2:} cảm biến trong nhà cải thiện dự đoán so với chỉ dùng ngoài trời, nhất quán qua cả 5 fold.
+        Các đặc trưng mạnh nhất là \code{T3\_std6}, \code{RH\_3\_std6}, \code{RH\_3\_d1} và \code{RH\_1\_d1}.
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\caption{MAE (Wh) theo mức tiêu thụ thực tế trên tập test}
+\label{tab:m7level}
+\small
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Mức thực tế} & \textbf{Tỉ lệ mốc} & \textbf{Đoán 60 Wh} & \textbf{Ridge gốc} & \textbf{Ridge + biến động} & \textbf{TB dự đoán / thực tế} \\
+\midrule
+$\le 60$ Wh & 50,5\% & \textbf{7,2} & 20,3 & 18,2 & 69 / 53 \\
+60--100 & 29,3\% & 22,3 & \textbf{20,9} & 21,0 & 96 / 82 \\
+100--200 & 12,3\% & 68,9 & \textbf{28,0} & 33,1 & 119 / 129 \\
+200--400 & 5,7\% & 228,5 & 174,3 & \textbf{150,4} & 150 / 289 \\
+$> 400$ & 2,1\% & 472,7 & 419,2 & \textbf{393,0} & 140 / 533 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{m7_imp_pred_week.png}
+  \caption{Dự đoán của Ridge gốc và Ridge + biến động trong tuần 09/05--15/05/2016.}
+  \label{fig:m7impweek}
+\end{figure}
+
+\paragraph{Mô hình đã cải thiện ở đâu và chưa cải thiện ở đâu.}
+Dự đoán lớn nhất tăng từ 234 lên 472 Wh, và sai số giảm ở các mốc tiêu thụ cao (Bảng~\ref{tab:m7level}, Hình~\ref{fig:m7impweek}).
+Ngược lại, ở các mốc thấp ($\le 60$ Wh) mô hình vẫn đoán cao, nên việc luôn đoán 60 Wh vẫn chính xác hơn ở nhóm này.
+Tỉ lệ dự đoán sai không quá 10 Wh giữ ở khoảng 32\% (đoán 60 Wh đạt 54\%). Phần dư vẫn lệch phải (skewness 1,56) và tự tương quan (Durbin--Watson 0,66).
+
+% ---------------------------------------------------------------------
+\subsection{Kết luận cho mô hình M7}
+
+\begin{table}[H]
+\centering
+\caption{Tổng hợp các mô hình (test 23/04--27/05)}
+\label{tab:m7final}
+\small
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Mô hình} & \textbf{CV $R^2$ (log)} & \textbf{Test $R^2$ (log)} & \textbf{MAE (Wh)} & \textbf{RMSE (Wh)} \\
+\midrule
+Dự đoán hằng số & -- & -- & 41,7 & 94,7 \\
+OLS & $0{,}243 \pm 0{,}063$ & 0,253 & 37,9 & 82,1 \\
+Ridge gốc & $0{,}295 \pm 0{,}022$ & 0,251 & 38,6 & 82,1 \\
+Lasso & $0{,}279 \pm 0{,}025$ & 0,246 & 38,7 & 82,3 \\
+\textbf{Ridge + biến động trong nhà} & $\mathbf{0{,}418 \pm 0{,}032}$ & \textbf{0,352} & \textbf{36,3} & \textbf{77,9} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Mô hình chọn cuối cùng: Ridge ($\alpha = 1778$)}, mục tiêu $\log y$. Đầu vào gồm:
+        \begin{itemize}
+          \item 24 biến môi trường, \code{lights} và đặc trưng thời gian;
+          \item 64 đặc trưng biến động cảm biến trong nhà.
+        \end{itemize}
+        Mô hình được xây theo hai bước:
+        \begin{enumerate}
+          \item Ridge thay OLS: hệ số ổn định hơn khoảng 5 lần mà độ chính xác không đổi;
+          \item thêm biến động cảm biến trong nhà: test $R^2$ tăng thêm 0,10 và mô hình tốt hơn ở mọi fold.
+        \end{enumerate}
+  \item \textbf{Câu hỏi 1:} thời gian trong ngày quan trọng nhất. Trong các yếu tố môi trường, quan trọng nhất là cảm biến trong nhà, gồm cả \emph{mức} lẫn \emph{biến động gần đây}.
+        Nổi bật là phòng giặt (\code{T3}, \code{RH\_3}), rồi đến phòng con (\code{T8}, \code{RH\_8}), bếp (\code{RH\_1}) và \code{lights}.
+        Các biến thời tiết ngoài trời gần như không đóng góp.
+  \item \textbf{Câu hỏi 2:} có. Chỉ với giá trị hiện tại, cảm biến trong nhà đã tăng $R^2$ thêm 0,04--0,07 so với nền thời gian và \code{lights}.
+        Thêm biến động trong nhà tăng thêm khoảng 0,10. Biến động ngoài trời không giúp gì, và gộp ngoài trời vào trong nhà cũng không cải thiện thêm.
   \item \textbf{Giới hạn:}
         \begin{itemize}
-          \item $R^2 \approx 0{,}25$, tức phần lớn biến thiên không được giải thích bởi quan hệ tuyến tính với các biến đầu vào;
-          \item mô hình dự đoán thấp ở các đỉnh tiêu thụ;
+          \item $R^2 \approx 0{,}35$, tức còn khoảng 65\% biến thiên chưa được giải thích;
+          \item mô hình đoán cao ở các mốc tiêu thụ thấp và đoán thấp ở các đỉnh lớn;
           \item phần dư tự tương quan;
-          \item hiệu năng trên giai đoạn ấm hơn thấp hơn trên cross-validation.
+          \item kết quả trên giai đoạn ấm hơn (test) thấp hơn trên cross-validation.
         \end{itemize}
 \end{itemize}

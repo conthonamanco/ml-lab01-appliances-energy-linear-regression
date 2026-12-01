@@ -37,3 +37,15 @@ VIF_REDUCED = ["lights", "T3", "T4", "T5", "T8", "RH_1", "RH_2", "RH_3", "RH_5",
 
 # Tỉ lệ dữ liệu đầu (theo thời gian) dùng để huấn luyện
 TRAIN_FRAC = 0.75
+
+# ---- Biến động cảm biến (src.features.add_sensor_dynamics) ----
+DYN_DIFFS = (1, 3, 6)        # thay đổi so với 10, 30, 60 phút trước
+DYN_STD_WINDOW = 6           # độ lệch chuẩn trong 1 giờ gần nhất
+def dyn_names(cols, diffs=DYN_DIFFS, std_window=DYN_STD_WINDOW):
+    return [f"{c}_d{k}" for c in cols for k in diffs] + [f"{c}_std{std_window}" for c in cols]
+DYN_INDOOR = dyn_names(INDOOR)
+DYN_OUTDOOR = dyn_names(OUTDOOR)
+
+# ---- Giá trị quá khứ của mục tiêu (chỉ cho biến thể dự báo 10 phút tới) ----
+TARGET_LAGS = (1, 2, 3, 6, 144)   # 10, 20, 30, 60 phút trước và cùng giờ hôm qua
+LAG_FEATURES = [f"lag{k}" for k in TARGET_LAGS] + ["roll6"]
