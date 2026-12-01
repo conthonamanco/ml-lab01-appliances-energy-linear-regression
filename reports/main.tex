@@ -21,6 +21,7 @@
 
 \graphicspath{{figures/}}
 \setlist{itemsep=2pt, topsep=4pt}
+\setlength{\emergencystretch}{3em}  % tránh tràn lề khi có từ dài (tên biến, đường dẫn)
 \newcommand{\todo}[1]{\textcolor{red}{\textbf{[TODO:} #1\textbf{]}}}
 \newcommand{\code}[1]{\texttt{#1}}
 
@@ -42,6 +43,6 @@
 \input{sections/06_application}
 
 \bibliographystyle{plain}
-\bibliography{references}
+{\raggedright\bibliography{references}}
 
 \end{document}

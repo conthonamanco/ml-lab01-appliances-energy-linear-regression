@@ -1,7 +1,7 @@
 \section{Mô tả dữ liệu}
 \label{sec:data}
 
-Toàn bộ phân tích trong phần này được thực hiện trong notebook \code{notebooks/01\_eda.ipynb}.
+Toàn bộ phân tích trong phần này được thực hiện trong notebook \code{01\_eda.ipynb} (thư mục \code{notebooks}).
 Mọi nhận xét đều dựa trên số liệu và biểu đồ thu được từ dữ liệu, không sử dụng kiến thức chuyên ngành bên ngoài.
 
 % ---------------------------------------------------------------------
@@ -47,7 +47,7 @@ Thời gian & \code{date} & Thời điểm ghi (bước 10 phút) & -- \\
 \end{tabularx}
 \end{table}
 
-Trong báo cáo, các biến được chia thành bốn nhóm: \textbf{trong nhà} (16 biến \code{T1}--\code{T9}, \code{RH\_1}--\code{RH\_9} trừ \code{T6}, \code{RH\_6}),
+Trong báo cáo, các biến được chia thành bốn nhóm: \textbf{trong nhà} (16 biến nhiệt độ và độ ẩm của 8 phòng),
 \textbf{ngoài trời} (\code{T6}, \code{RH\_6} và 6 biến của trạm thời tiết), \textbf{thời gian} và \textbf{\code{lights}}.
 
 % ---------------------------------------------------------------------
@@ -65,7 +65,7 @@ Các bước tiền xử lý dùng chung cho mọi mô hình (cài đặt trong 
   \item Loại \code{rv2}.
   \item Tạo đặc trưng thời gian từ \code{date}: giờ (\code{hour}), thứ (\code{dayofweek}), \code{is\_weekend}, one-hot theo giờ \code{h\_1}--\code{h\_23}, và cặp $\sin(2\pi\cdot\text{hour}/24)$, $\cos(2\pi\cdot\text{hour}/24)$.
   \item Tạo biến mục tiêu biến đổi $\log(\text{Appliances})$ (mục~\ref{sec:target}).
-  \item Tạo các biến tóm tắt theo nhóm: \code{T\_in\_mean}, \code{RH\_in\_mean}, \code{T\_in\_minus\_out}, \code{lights\_on}.
+  \item Tạo các biến tóm tắt theo nhóm: nhiệt độ trung bình trong nhà (\code{T\_in\_mean}), độ ẩm trung bình trong nhà (\code{RH\_in\_mean}), chênh lệch nhiệt độ trong và ngoài (\code{T\_in\_minus\_out}) và biến nhị phân bật đèn (\code{lights\_on}).
   \item Chia train/test \textbf{theo thời gian}: 75\% đầu (đến 23/04/2016 11:40) làm tập huấn luyện, 25\% cuối làm tập kiểm tra (mục~\ref{sec:split}).
 \end{enumerate}
 
@@ -331,7 +331,7 @@ trong khi \code{Appliances} gần như không đổi (98,8 và 94,4 Wh). Đây l
 \caption{Kết quả baseline Linear Regression theo tập biến (mục tiêu $\log y$, chia theo thời gian)}
 \label{tab:baseline}
 \small
-\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
 \begin{tabular}{lrrrrr}
 \toprule
 \textbf{Tập biến} & \textbf{Số biến} & \textbf{CV $R^2$} & \textbf{Test $R^2$} & \textbf{MAE (Wh)} & \textbf{RMSE (Wh)} \\
@@ -345,7 +345,7 @@ F. Ngoài trời + thời gian + \code{lights} & 33 & 0,225 & 0,221 & 37,6 & 85,
 G. Trong nhà + thời gian + \code{lights} & 41 & 0,245 & 0,259 & 38,1 & 82,0 \\
 H. Tất cả (trừ \code{rv}) & 49 & 0,243 & 0,253 & 37,9 & 82,1 \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table}
 
 \begin{figure}[H]
